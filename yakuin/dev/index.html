@@ -681,9 +681,9 @@ function renderRoster() {
     <p class="sub">LINE がつながった人だけが、連絡表を出したり議案書を見たりできます。</p>
     ${state.me.officer.id ? '' : `<div class="card stack" style="border:2px solid var(--theme)">
       <h2>あなた（システム管理者）を名簿につなぐ</h2>
-      <p class="hint">今は名簿に載っていない「システム管理者」として入っています。ご自身を名簿に足して「登録番号を出す」を押し、その番号をここに入れると、その役員として連絡表を出せるようになります。</p>
-      <div class="row"><input id="link-code" type="text" inputmode="numeric" maxlength="7" class="grow" style="max-width:200px" placeholder="登録番号" aria-label="登録番号">
-      <button class="btn primary" data-action="link">つなぐ</button></div></div>`}
+      <p class="hint">今は名簿に載っていない「システム管理者」として入っています。ご自身を名簿に足してから、下でご自身を選んで「つなぐ」を押すと、その役員として連絡表も出せるようになります。登録番号はいりません。</p>
+      ${s.officers.some(o => !o.linked) ? `<div class="row"><select id="self-officer" class="grow" style="max-width:360px" aria-label="自分の役員">${s.officers.filter(o => !o.linked).map(o => `<option value="${o.id}">${esc(o.label)}（${esc(o.name)}）</option>`).join('')}</select>
+      <button class="btn primary" data-action="link-self">この役員は自分です。つなぐ</button></div>` : '<div class="hint">先に「＋ 役員を足す」でご自身を足してください。</div>'}</div>`}
     <div class="row" style="margin-bottom:12px">${s.terms.map(t => `<button class="btn small ${t === s.term ? '' : 'plain'}" data-action="roster-term" data-term="${t}">第${t}期</button>`).join('')}
       ${s.terms.includes(s.currentTerm + 1) ? '' : `<button class="btn small" data-action="create-term">第${s.currentTerm + 1}期の名簿を作る</button>`}
       ${s.term !== s.currentTerm ? `<button class="btn small primary" data-action="switch-term">この名簿に切り替える</button>` : ''}</div>
@@ -729,6 +729,11 @@ document.addEventListener('click', async ev => {
   const a = el.dataset.action, d = el.dataset;
   switch (a) {
     case 'link': return doLink();
+    case 'link-self': {
+      const sel = $('self-officer');
+      const r = await withLoading('つないでいます…', () => api({ api: 'linkSelf', id: sel.value }));
+      if (r) { toast(`${r.label}としてつなぎました。`); await start(); } return;
+    }
     case 'attend': rep().attendance = d.v; return render();
     case 'yn': { const map = rep()[d.map]; map[d.id] = map[d.id] === d.v ? undefined : d.v; if (!map[d.id]) delete map[d.id]; return render(); }
     case 'add': { const list = getPath(listRoot(d.list), d.list) || []; list.push(NEW_ITEMS[d.list]()); setPath(listRoot(d.list), d.list, list); return render(); }

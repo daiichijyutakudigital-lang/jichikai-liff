@@ -600,14 +600,20 @@ async function confirmDoc(mode, notify) {
 }
 
 // ===== 日程と行事 =====
-async function loadSchedule() {
+/** 日程と行事。parts で、読み直すほうだけを選べる（行事だけ直したときに、重い日程まで読み直さないため） */
+async function loadSchedule(parts) {
+  const want = parts || { meetings: true, events: true };
   const term = state.scheduleTerm || state.me.term;
   state.eventsMonth = state.eventsMonth || jstToday().slice(0, 7);
-  const [s, ev] = await withLoading('日程を読み込んでいます…', () => Promise.all([api({ api: 'schedule', term }), api({ api: 'events', month: state.eventsMonth })])) || [];
+  const [s, ev] = await withLoading('読み込んでいます…', () => Promise.all([
+    want.meetings ? api({ api: 'schedule', term }) : null,
+    want.events ? api({ api: 'events', month: state.eventsMonth }) : null,
+  ])) || [];
   if (s) { state.schedule = s; state.scheduleTerm = s.term; }
-  if (ev) state.events = { list: ev.events.map(e => ({ id: e.id, date: e.date, time: e.time, name: e.name })) };
+  if (ev) setEvents(ev.events);
   render();
 }
+function setEvents(events) { state.events = { list: events.map(e => ({ id: e.id, date: e.date, time: e.time, name: e.name })) }; }
 function renderSchedule() {
   const s = state.schedule;
   if (!s) return '';
@@ -758,27 +764,27 @@ document.addEventListener('click', async ev => {
     case 'close-preview': state.preview = null; return render();
     case 'reset-auto': state.editor.edit[d.key] = state.editor.defaults[d.key]; return render();
     case 'confirm': return confirmDoc(d.mode, !el.textContent.includes('知らせない'));
-    case 'sched-term': state.scheduleTerm = Number(d.term); state.editingMeeting = null; return loadSchedule();
+    case 'sched-term': state.scheduleTerm = Number(d.term); state.editingMeeting = null; return loadSchedule({ meetings: true });
     case 'edit-meeting': { const m = state.schedule.meetings.find(x2 => x2.id === d.id); state.editingMeeting = { id: m.id, kind: m.kind, date: m.date, start: m.start, end: m.end, place: m.place }; return render(); }
     case 'add-meeting': state.editingMeeting = { id: '', date: '', start: '09:00', end: '12:00', place: '自治会館' }; return render();
     case 'cancel-meeting': state.editingMeeting = null; return render();
     case 'save-meeting': {
       const r = await withLoading('保存しています…', () => api({ api: 'saveMeeting', meeting: state.editingMeeting }));
-      if (r) { toast(r.message); state.editingMeeting = null; await loadSchedule(); } return;
+      if (r) { toast(r.message); state.editingMeeting = null; await loadSchedule({ meetings: true }); } return;
     }
     case 'delete-meeting': {
       if (!confirm('この臨時役員会を消します。よろしいですか？')) return;
       const r = await withLoading('消しています…', () => api({ api: 'deleteMeeting', id: d.id }));
-      if (r) { toast(r.message); await loadSchedule(); } return;
+      if (r) { toast(r.message); await loadSchedule({ meetings: true }); } return;
     }
-    case 'ev-month': state.eventsMonth = addMonth(state.eventsMonth, Number(d.n)); return loadSchedule();
+    case 'ev-month': state.eventsMonth = addMonth(state.eventsMonth, Number(d.n)); return loadSchedule({ events: true });
     case 'copy-events': {
       const r = await withLoading('写しています…', () => api({ api: 'copyEvents', month: state.eventsMonth }));
-      if (r) { toast(r.message); await loadSchedule(); } return;
+      if (r) { toast(r.message); setEvents(r.events); render(); } return;
     }
     case 'save-events': {
       const r = await withLoading('保存しています…', () => api({ api: 'saveEvents', month: state.eventsMonth, events: state.events.list }));
-      if (r) { toast(r.message); await loadSchedule(); } return;
+      if (r) { toast(r.message); setEvents(r.events); render(); } return;
     }
     case 'roster-term': state.rosterTerm = Number(d.term); state.editingOfficer = null; return loadRoster();
     case 'add-officer': state.editingOfficer = { id: '', post: '区長', district: '', duty: '', name: '', order: 999, access: '見る・出す', reports: true, extras: [] }; return render();

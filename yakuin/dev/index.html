@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>役員報告</title>
+<!--
+  第一住宅自治会 役員報告（連絡表・議案書・議事録）の画面（LIFF）。
+  LINE の中でも、パソコンのブラウザ（LINE でログイン）でも使える。
+  データの読み書きは Google Apps Script（yakuin プロジェクト）の Web アプリに対して行う。
+-->
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --theme: #1E5AA8; --theme-dark: #163F75; --theme-soft: #F2F6FC;
+    --bg: #F5F5F2; --card: #FFFFFF; --text: #1F2328; --muted: #4A5260; --faint: #5F6672; --line: #C9CCD1; --rule: #E6E6E1;
+    --ok: #1E6B3E; --ok-soft: #E3F1E8; --warn: #8A3B00; --warn-soft: #FCEBDD; --gray-soft: #EEF0F2;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+  @supports (font: -apple-system-body) { html { font: -apple-system-body; } }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
+    font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; padding-bottom: 40px; }
+  button { font: inherit; cursor: pointer; }
+  input, textarea, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid #F2B632; outline-offset: 2px; }
+  .hidden { display: none !important; }
+
+  header.app { background: var(--theme); color: #fff; padding: 12px 16px; }
+  header.app .inner { max-width: 1120px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+  header.app .title { font-size: 1.15rem; font-weight: 700; }
+  header.app .who { font-size: 0.85rem; opacity: 0.9; margin-left: auto; }
+  header.app .env { background: #F2B632; color: #000; font-size: 0.8rem; padding: 0 6px; border-radius: 4px; }
+  nav.tabs { background: var(--card); border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 5; overflow-x: auto; }
+  nav.tabs .inner { max-width: 1120px; margin: 0 auto; display: flex; }
+  nav.tabs button { flex: 1 0 auto; border: 0; background: none; padding: 12px 14px; font-weight: 700; color: var(--muted); border-bottom: 4px solid transparent; white-space: nowrap; min-height: 48px; }
+  nav.tabs button[aria-selected="true"] { color: var(--theme); border-bottom-color: var(--theme); }
+
+  main { max-width: 1120px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 0 0 8px; }
+  h3 { font-size: 1rem; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 0.95rem; }
+  .hint { color: var(--faint); font-size: 0.85rem; }
+  .warn { color: var(--warn); font-weight: 700; }
+  .card { background: var(--card); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .grow { flex: 1; min-width: 0; }
+  .cols { display: block; }
+  @media (min-width: 900px) {
+    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
+    .cols.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+
+  input[type=text], input[type=date], input[type=time], input[type=number], textarea, select {
+    width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 44px; background: #fff; }
+  textarea { resize: vertical; line-height: 1.6; }
+  label.check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  label.check input { width: 20px; height: 20px; }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--theme); background: #fff; color: var(--theme); }
+  .btn.primary { background: var(--theme); color: #fff; font-weight: 700; border: none; }
+  .btn.add { border-style: dashed; background: var(--theme-soft); }
+  .btn.small { min-height: 36px; padding: 0 10px; font-size: 0.9rem; }
+  .btn.plain { border-color: var(--line); color: var(--text); }
+  .btn.danger { border-color: var(--warn); color: var(--warn); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
+  .actions .btn { min-height: 50px; }
+  @media (max-width: 599px) { .actions .btn { flex: 1; } }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seg button { min-height: 48px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+  .seg button[aria-pressed="true"] { border: 2px solid var(--theme); background: var(--theme-soft); color: var(--theme-dark); font-weight: 700; }
+  .ev { display: flex; align-items: center; gap: 8px; border-top: 1px solid #EEEEEA; padding-top: 8px; }
+  .ev .when { font-size: 0.85rem; color: var(--muted); }
+  .ev .yn { min-width: 56px; min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 0.9rem; }
+  .ev .yn.y[aria-pressed="true"] { border: 2px solid var(--ok); background: var(--ok-soft); color: var(--ok); font-weight: 700; }
+  .ev .yn.n[aria-pressed="true"] { border: 2px solid var(--warn); background: var(--warn-soft); color: var(--warn); font-weight: 700; }
+  .item { border: 1px solid var(--rule); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.no { background: var(--warn-soft); color: var(--warn); }
+  .badge.gray { background: var(--gray-soft); color: #3A414C; }
+  .counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .counts div { background: var(--card); border-radius: 10px; padding: 10px; text-align: center; }
+  .counts b { display: block; font-size: 1.5rem; }
+  .list-row { background: var(--card); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .pre { white-space: pre-wrap; }
+  .mark { color: var(--theme); font-weight: 700; }
+  .file { display: flex; align-items: center; gap: 8px; border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; }
+  .drop { border: 2px dashed #9DB4D8; border-radius: 10px; padding: 16px; text-align: center; color: var(--theme); background: #F7FAFE; }
+  .drop.over { background: var(--theme-soft); }
+  table.grid { width: 100%; border-collapse: collapse; }
+  table.grid th { text-align: left; font-weight: 500; font-size: 0.85rem; color: var(--muted); padding: 4px; }
+  table.grid td { padding: 4px; vertical-align: top; }
+  .scroll { overflow-x: auto; }
+  .code { font-size: 2rem; font-weight: 700; letter-spacing: 6px; background: var(--theme-soft); color: var(--theme-dark); border-radius: 8px; padding: 4px 14px; display: inline-block; }
+
+  .doc { background: #fff; border-radius: 10px; padding: 20px; }
+  .doc h1 { text-align: center; }
+  .doc .box { border: 1px solid #999; margin: 8px 0; }
+  .doc .box .h { background: #F0F0F0; padding: 4px 8px; font-weight: 700; }
+  .doc .box .b { padding: 6px 8px; white-space: pre-wrap; }
+
+  #loading { position: fixed; inset: 0; background: rgba(255,255,255,0.7); display: flex; align-items: center; justify-content: center; z-index: 50; font-weight: 700; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1F2328; color: #fff; padding: 12px 18px; border-radius: 10px; z-index: 60; max-width: 90vw; white-space: pre-wrap; }
+  #fatal { background: var(--warn-soft); color: var(--warn); padding: 16px; border-radius: 10px; white-space: pre-wrap; font-weight: 700; }
+</style>
+</head>
+<body>
+<header class="app"><div class="inner">
+  <span class="title">第一住宅自治会 役員報告</span>
+  <span id="env-badge" class="env hidden">開発</span>
+  <span id="who" class="who"></span>
+</div></header>
+<nav class="tabs hidden" id="tabs"><div class="inner" role="tablist"></div></nav>
+<main>
+  <div id="fatal" class="hidden"></div>
+  <section id="view"></section>
+</main>
+<div id="loading"><span id="loading-text">読み込み中…</span></div>
+<div id="toast" class="hidden" role="status"></div>
+
+<script>
+const ENVIRONMENTS = {
+  prod: {
+    LIFF_ID: '',   // 本番の LIFF アプリを作ったら入れる
+    API_URL: '',
+  },
+  dev: {
+    // 開発用の LINE ログインチャネルに作った「役員報告（開発）」の LIFF ID
+    LIFF_ID: '2012969746-he30guim',
+    // yakuin（開発）の GAS の Web アプリ URL
+    API_URL: 'https://script.google.com/macros/s/AKfycbzdpXp_1hcdvtic08L90KpMrqxpxvbKeQv6r_dg9eKkW9tSp8dfSKgs-ny5PTqDotp-/exec',
+  },
+};
+const ENV = /\/dev\/(index\.html)?$/.test(location.pathname) ? 'dev' : 'prod';
+const CONFIG = ENVIRONMENTS[ENV];
+const DOW = ['日', '月', '火', '水', '木', '金', '土'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const state = {
+  me: null, tab: null,
+  report: null,       // apiReport の結果
+  status: null,
+  docs: null,
+  editor: null,       // 議案書・議事録の編集（apiMeetingDetail の結果と、編集中の値）
+  preview: null,
+  schedule: null, scheduleTerm: null, editingMeeting: null, addingMeeting: false,
+  events: null, eventsMonth: null,
+  roster: null, rosterTerm: null, editingOfficer: null, codes: {},
+};
+
+// ===== 通信 =====
+async function api(body) {
+  let res;
+  try {
+    res = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, idToken: liff.getIDToken() }) });
+  } catch (e) { throw new Error('通信に失敗しました。\n電波の良いところで、もう一度お試しください。'); }
+  let json;
+  try { json = await res.json(); } catch (e) { throw new Error('通信に失敗しました。\n電波の良いところで、もう一度お試しください。'); }
+  if (!json.ok) throw new Error(json.message || 'エラーが発生しました。');
+  return json;
+}
+async function withLoading(text, fn) {
+  $('loading-text').textContent = text || '読み込み中…';
+  $('loading').classList.remove('hidden');
+  try { return await fn(); }
+  catch (e) { toast(e.message); return null; }
+  finally { $('loading').classList.add('hidden'); }
+}
+let toastTimer = null;
+function toast(text) {
+  $('toast').textContent = text; $('toast').classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 4000);
+}
+
+// ===== 日付 =====
+function jstToday() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date()); }
+function dateLabel(ymd) { if (!ymd) return ''; const [y, m, d] = ymd.split('-').map(Number); return `${m}月${d}日（${DOW[new Date(y, m - 1, d).getDay()]}）`; }
+function monthLabel(ym) { const [y, m] = ym.split('-').map(Number); return `${y}年${m}月`; }
+function addMonth(ym, n) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+function hm(t) { return String(t || '').replace(/^0/, ''); }
+
+// ===== タブ =====
+const TAB_DEFS = [
+  { id: 'report', label: '連絡表', show: me => me.officer.reports },
+  { id: 'status', label: '提出状況', show: me => me.isAdmin },
+  { id: 'docs', label: '議案書・議事録', show: () => true },
+  { id: 'schedule', label: '日程と行事', show: me => me.isAdmin },
+  { id: 'roster', label: '役員名簿', show: me => me.isAdmin },
+];
+function renderTabs() {
+  const tabs = TAB_DEFS.filter(t => t.show(state.me));
+  $('tabs').querySelector('.inner').innerHTML = tabs.map(t => `<button role="tab" data-tab="${t.id}" aria-selected="${state.tab === t.id}">${t.label}</button>`).join('');
+  $('tabs').classList.remove('hidden');
+}
+async function switchTab(tab) {
+  state.tab = tab;
+  state.editor = null; state.preview = null;
+  renderTabs();
+  const loaders = { report: loadReport, status: loadStatus, docs: loadDocs, schedule: loadSchedule, roster: loadRoster };
+  await loaders[tab]();
+  window.scrollTo(0, 0);
+}
+function render() {
+  const fn = { report: renderReport, status: renderStatus, docs: renderDocs, schedule: renderSchedule, roster: renderRoster }[state.tab];
+  $('view').innerHTML = state.preview ? renderPreview() : state.editor ? renderEditor() : fn();
+}
+
+// ===== 登録（LINE をつなぐ） =====
+function renderRegister() {
+  $('view').innerHTML = `
+    <div class="card stack" style="max-width:520px;margin:0 auto">
+      <h1>役員の登録</h1>
+      <p class="sub">総務担当から伝えられた6桁の登録番号を入れてください。<br>一度つなげば、次からは番号はいりません。</p>
+      <label for="link-code">登録番号</label>
+      <input id="link-code" type="text" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="例：482913">
+      <button class="btn primary" data-action="link">登録する</button>
+      <p class="hint">番号が分からないときは、総務担当にお問い合わせください。</p>
+    </div>`;
+}
+async function doLink() {
+  const code = $('link-code').value;
+  const r = await withLoading('登録しています…', () => api({ api: 'link', code }));
+  if (!r) return;
+  toast(`${r.label}として登録しました。`);
+  await start();
+}
+
+// ===== 連絡表 =====
+async function loadReport(meetingId) {
+  const r = await withLoading('連絡表を読み込んでいます…', () => api({ api: 'report', meetingId }));
+  if (r) state.report = r;
+  render();
+}
+function rep() { return state.report.report; }
+function x() { return rep().extras || (rep().extras = {}); }
+
+function renderReport() {
+  const s = state.report;
+  if (!s || !s.meeting) return `<div class="card">受け付けている役員会がありません。</div>`;
+  const m = s.meeting, r = rep();
+  const monthNum = Number(m.reportMonth.slice(5));
+  const nextNum = Number(addMonth(m.reportMonth, 1).slice(5));
+  const statusText = r.status === '提出' ? '<span class="badge ok">提出済み</span>' : r.status === '下書き' ? '<span class="badge gray">下書き</span>' : '<span class="badge no">まだ</span>';
+  const evRow = (e, map, yes) => {
+    const v = r[map][e.id] || '';
+    return `<div class="ev"><div class="grow"><div class="when">${esc(e.label.split(' ')[0])}${e.time ? ' ' + esc(hm(e.time)) : ''}</div><div>${esc(e.name)}</div></div>
+      <button class="yn y" aria-pressed="${v === 'y'}" data-action="yn" data-map="${map}" data-id="${e.id}" data-v="y">${yes}</button>
+      <button class="yn n" aria-pressed="${v === 'n'}" data-action="yn" data-map="${map}" data-id="${e.id}" data-v="n">欠席</button></div>`;
+  };
+  const left = `
+    <div class="card stack">
+      <div class="row"><span style="font-size:1.4rem;font-weight:700">${monthNum}月分</span><span class="sub">${esc(m.name)}　${esc(m.dateLabel)} ${esc(hm(m.start))}</span> ${statusText}</div>
+      <div class="${s.deadlinePassed ? 'warn' : ''}">締め切り：${esc(m.deadlineLabel)}${s.deadlinePassed ? '（過ぎています。出すと総務担当に知らせます）' : ''}</div>
+      ${m.agendaConfirmedAt ? '<div class="hint">議案書は確定済みです。直した内容は議事録に入ります。</div>' : ''}
+      <div class="sub">${esc(state.me.officer.label)}</div>
+      ${s.meetings.length > 1 ? `<label class="hint" for="pick-meeting">ほかの役員会の連絡表</label><select id="pick-meeting" data-action="pick-meeting">${s.meetings.map(x => `<option value="${x.id}" ${x.id === m.id ? 'selected' : ''}>${esc(x.name)}（${Number(x.reportMonth.slice(5))}月分）</option>`).join('')}</select>` : ''}
+    </div>
+    <div class="card stack">
+      <h2>${esc(m.dateLabel)}の役員会に</h2>
+      <div class="seg">
+        <button aria-pressed="${r.attendance === '出席'}" data-action="attend" data-v="出席">出席します</button>
+        <button aria-pressed="${r.attendance === '欠席'}" data-action="attend" data-v="欠席">欠席します</button>
+      </div>
+      <div class="hint">欠席にすると、議案書の出席者欄に括弧が付きます</div>
+    </div>
+    <div class="card stack">
+      <h2>${monthNum}月の行事</h2>
+      <div class="hint">出た行事に「出た」を付けます。関係ない行事は空のままで構いません</div>
+      ${s.pastEvents.length ? s.pastEvents.map(e => evRow(e, 'pastEvents', '出た')).join('') : '<div class="hint">行事は登録されていません。</div>'}
+    </div>
+    <div class="card stack">
+      <h2>${nextNum}月の行事（予定）</h2>
+      ${s.nextEvents.length ? s.nextEvents.map(e => evRow(e, 'nextEvents', '出る')).join('') : '<div class="hint">行事は登録されていません。</div>'}
+    </div>`;
+
+  const right = `
+    <div class="card stack">
+      <label for="f-activities"><h2>そのほかの活動</h2></label>
+      <div class="hint">上の一覧にない活動を、日付ごとに1行で書きます。Word から貼り付けても構いません</div>
+      <textarea id="f-activities" rows="5" data-bind="activities">${esc(r.activities)}</textarea>
+    </div>
+    ${renderExtras()}
+    <div class="card stack">
+      <h2>そのほかの予定</h2>
+      ${r.plans.map((p, i) => `<div class="row"><input type="text" style="width:90px" aria-label="日付" placeholder="12/13" value="${esc(p.date)}" data-bind="plans.${i}.date">
+        <input type="text" class="grow" aria-label="内容" value="${esc(p.text)}" data-bind="plans.${i}.text">
+        <button class="btn small plain" data-action="remove" data-list="plans" data-i="${i}" aria-label="この予定を消す">消す</button></div>`).join('')}
+      <button class="btn add" data-action="add" data-list="plans">＋ 予定を足す</button>
+    </div>
+    <div class="card stack">
+      <h2>審議してほしいこと <span class="hint">（あるときだけ）</span></h2>
+      ${r.agenda.map((a, i) => `<div class="item"><label class="hint">題名</label><input type="text" value="${esc(a.title)}" data-bind="agenda.${i}.title">
+        <label class="hint">内容</label><textarea rows="3" data-bind="agenda.${i}.body">${esc(a.body)}</textarea>
+        <button class="btn small plain" data-action="remove" data-list="agenda" data-i="${i}">この審議事項を消す</button></div>`).join('')}
+      <button class="btn add" data-action="add" data-list="agenda">＋ 審議事項を足す</button>
+    </div>
+    <div class="card stack">
+      <h2>当日の資料</h2>
+      ${r.files.map((f, i) => `<div class="file"><div class="grow"><div>${esc(f.name)}</div>${f.pdfId ? '<div class="hint">スマホ用の PDF も作りました</div>' : ''}</div>
+        <button class="btn small plain" data-action="open-file" data-id="${f.pdfId || f.id}">開く</button>
+        <button class="btn small plain" data-action="remove" data-list="files" data-i="${i}">外す</button></div>`).join('')}
+      <label class="drop" id="drop">＋ 資料を添付（写真・PDF・Word など）<input type="file" id="file-input" multiple class="hidden"></label>
+      <div class="hint">紙しかない資料は、スマホで撮って添付できます。1つ10MBまで</div>
+    </div>
+    <div class="card stack">
+      <label for="f-news"><h2>「自治会だより」に載せたいこと <span class="hint">（あれば）</span></h2></label>
+      <textarea id="f-news" rows="2" data-bind="newsletter">${esc(r.newsletter)}</textarea>
+    </div>
+    <div class="actions">
+      <button class="btn" data-action="save-report">下書き保存</button>
+      <button class="btn primary" data-action="submit-report">${r.status === '提出' ? '直して提出する' : '提出する'}</button>
+    </div>
+    <p class="hint" style="text-align:right">提出したあとも、議事録が確定するまでは直せます</p>`;
+  return `<div class="cols">${'<div>' + left + '</div><div>' + right + '</div>'}</div>`;
+}
+
+function renderExtras() {
+  const ex = state.me.officer.extras || [];
+  const r = rep(), xx = x();
+  let html = '';
+  if (ex.includes('会計')) {
+    html += `<div class="card stack"><h2>${Number(state.report.meeting.reportMonth.slice(5))}月の収支 <span class="hint">会計担当だけ</span></h2>
+      <div class="hint">項目は前の月から写してあります。薄い数字は前の月の金額です</div>
+      <div class="scroll"><table class="grid"><tr><th>項目</th><th style="width:120px">金額（円）</th><th>内訳</th><th></th></tr>
+      ${(xx.money || []).map((mm, i) => `<tr><td><input type="text" value="${esc(mm.label)}" data-bind="extras.money.${i}.label" aria-label="項目"></td>
+        <td><input type="text" inputmode="numeric" value="${esc(mm.amount)}" placeholder="${esc(mm.last)}" data-bind="extras.money.${i}.amount" aria-label="金額"></td>
+        <td><input type="text" value="${esc(mm.note)}" data-bind="extras.money.${i}.note" aria-label="内訳"></td>
+        <td><button class="btn small plain" data-action="remove" data-list="extras.money" data-i="${i}">消す</button></td></tr>`).join('')}
+      </table></div><button class="btn add" data-action="add" data-list="extras.money">＋ 項目を足す</button></div>`;
+  }
+  if (ex.includes('自治会館')) {
+    const total = (xx.hallIncome || []).reduce((s, i) => s + (Number(String(i.amount).replace(/[,，円\s]/g, '')) || 0), 0);
+    html += `<div class="card stack"><h2>${Number(state.report.meeting.reportMonth.slice(5))}月の自治会館の利用状況 <span class="hint">自治会館担当だけ</span></h2>
+      <div class="hint">予約から入れておきました。違っていたら直してください。直した行は、予約が変わっても上書きしません</div>
+      <div class="scroll"><table class="grid"><tr><th>団体</th><th style="width:64px">回数</th><th>利用日</th><th></th></tr>
+      ${(xx.hallUsage || []).map((u, i) => `<tr><td><input type="text" value="${esc(u.org)}" data-bind="extras.hallUsage.${i}.org" data-manual="extras.hallUsage.${i}" aria-label="団体">${u.manual ? '<div class="hint">手で修正</div>' : ''}</td>
+        <td><input type="text" inputmode="numeric" value="${esc(u.count)}" data-bind="extras.hallUsage.${i}.count" data-manual="extras.hallUsage.${i}" aria-label="回数"></td>
+        <td><input type="text" value="${esc(u.days)}" data-bind="extras.hallUsage.${i}.days" data-manual="extras.hallUsage.${i}" aria-label="利用日"></td>
+        <td><button class="btn small plain" data-action="remove" data-list="extras.hallUsage" data-i="${i}">消す</button></td></tr>`).join('')}
+      </table></div>
+      <div class="row"><button class="btn add" data-action="add" data-list="extras.hallUsage">＋ 行を足す</button><button class="btn plain" data-action="refill-hall">予約から入れ直す</button></div>
+      <h3 style="margin-top:8px">入金</h3>
+      <div class="scroll"><table class="grid"><tr><th>会館利用者</th><th>領収書No</th><th>金額（円）</th><th>備考</th><th></th></tr>
+      ${(xx.hallIncome || []).map((i2, i) => `<tr><td><input type="text" value="${esc(i2.payer)}" data-bind="extras.hallIncome.${i}.payer" aria-label="会館利用者"></td>
+        <td><input type="text" value="${esc(i2.receiptNo)}" data-bind="extras.hallIncome.${i}.receiptNo" aria-label="領収書No"></td>
+        <td><input type="text" inputmode="numeric" value="${esc(i2.amount)}" data-bind="extras.hallIncome.${i}.amount" aria-label="金額"></td>
+        <td><input type="text" value="${esc(i2.note)}" data-bind="extras.hallIncome.${i}.note" aria-label="備考"></td>
+        <td><button class="btn small plain" data-action="remove" data-list="extras.hallIncome" data-i="${i}">消す</button></td></tr>`).join('')}
+      </table></div>
+      <div class="row"><button class="btn add" data-action="add" data-list="extras.hallIncome">＋ 入金を足す</button><span class="grow" style="text-align:right">合計 <b id="hall-total">${total.toLocaleString('ja-JP')}</b> 円</span></div></div>`;
+  }
+  if (ex.includes('連絡事項')) {
+    html += `<div class="card stack"><h2>その他報告・連絡事項 <span class="hint">会長・総務担当だけ</span></h2>
+      <div class="hint">1件ずつ足します。番号は議案書で自動で振られます</div>
+      ${(xx.notices || []).map((n, i) => `<div class="item"><label class="hint">見出し</label><input type="text" value="${esc(n.title)}" data-bind="extras.notices.${i}.title" placeholder="例：年末年始防犯パトロール活動について">
+        <label class="hint">内容</label><textarea rows="3" data-bind="extras.notices.${i}.body">${esc(n.body)}</textarea>
+        <label class="check"><input type="checkbox" ${n.newsletter ? 'checked' : ''} data-bind="extras.notices.${i}.newsletter"> 「自治会だより」にも載せる</label>
+        <label class="check"><input type="checkbox" ${n.member ? 'checked' : ''} data-bind="extras.notices.${i}.member"> 会員の出入り（入会・退会・訃報）として扱う</label>
+        <button class="btn small plain" data-action="remove" data-list="extras.notices" data-i="${i}">この項目を消す</button></div>`).join('')}
+      <button class="btn add" data-action="add" data-list="extras.notices">＋ 報告・連絡事項を足す</button></div>`;
+  }
+  return html;
+}
+
+const NEW_ITEMS = {
+  plans: () => ({ date: '', text: '' }),
+  agenda: () => ({ title: '', body: '' }),
+  'extras.money': () => ({ label: '', amount: '', note: '', last: '' }),
+  'extras.hallUsage': () => ({ org: '', count: '', days: '', manual: true }),
+  'extras.hallIncome': () => ({ payer: '', receiptNo: '', amount: '', note: '' }),
+  'extras.notices': () => ({ title: '', body: '', newsletter: false, member: false }),
+  'ed.notices': () => ({ title: '', body: '' }),
+  'ev.list': () => ({ id: '', date: state.eventsMonth + '-01', time: '', name: '' }),
+};
+function getPath(root, pathText) { return pathText.split('.').reduce((o, k) => (o === undefined || o === null ? o : o[k]), root); }
+function setPath(root, pathText, value) {
+  const keys = pathText.split('.'); const last = keys.pop();
+  const obj = keys.reduce((o, k, i) => (o[k] === undefined ? (o[k] = /^\d+$/.test(keys[i + 1] || last) ? [] : {}) : o[k]), root);
+  obj[last] = value;
+}
+function bindRoot() {
+  if (state.preview) return null;
+  if (state.editor) return { ed: state.editor.edit };
+  if (state.tab === 'report') return rep();
+  if (state.tab === 'schedule') return { ev: state.events, mt: state.editingMeeting };
+  if (state.tab === 'roster') return { of: state.editingOfficer };
+  return null;
+}
+function listRoot(pathText) { return pathText.startsWith('ed.') || pathText.startsWith('ev.') ? bindRoot() : rep(); }
+
+async function saveReport(submit) {
+  if (submit && !rep().attendance) { toast('役員会に出席するか欠席するかを選んでください。'); return; }
+  const r = await withLoading(submit ? '提出しています…' : '保存しています…', () => api({ api: 'saveReport', meetingId: state.report.meeting.id, report: rep(), submit }));
+  if (!r) return;
+  rep().status = r.status;
+  toast(r.message);
+  render();
+}
+
+// ===== 添付 =====
+async function uploadFiles(fileList) {
+  for (const file of Array.from(fileList)) {
+    const prepared = await prepareFile(file);
+    if (prepared.size > 10 * 1024 * 1024) { toast(`${file.name} は大きすぎます（10MB まで）。`); continue; }
+    const data = await toBase64(prepared);
+    const r = await withLoading(`${file.name} を送っています…`, () => api({ api: 'upload', meetingId: state.report.meeting.id, name: file.name, mime: file.type || 'application/octet-stream', data }));
+    if (r) rep().files.push(r.file);
+  }
+  render();
+  if (rep().status) toast('添付しました。「保存」か「提出」を押すと連絡表に残ります。');
+}
+/** スマホの写真は大きいので、長い辺を 2000px に縮めてから送る */
+async function prepareFile(file) {
+  if (!/^image\/(jpeg|png)$/.test(file.type) || file.size < 1.5 * 1024 * 1024) return file;
+  try {
+    const img = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.85));
+    return blob ? new File([blob], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' }) : file;
+  } catch (e) { return file; }
+}
+function toBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+async function openFile(fileId) {
+  const r = await withLoading('ファイルを開いています…', () => api({ api: 'file', fileId }));
+  if (!r) return;
+  const bytes = Uint8Array.from(atob(r.data), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+  const a = document.createElement('a');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  if (!/^(application\/pdf|image\/)/.test(r.mime)) a.download = r.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// ===== 提出状況 =====
+async function loadStatus(meetingId) {
+  const r = await withLoading('提出状況を読み込んでいます…', () => api({ api: 'status', meetingId }));
+  if (r) state.status = r;
+  render();
+}
+function renderStatus() {
+  const s = state.status;
+  if (!s || !s.meeting) return `<div class="card">受け付けている役員会がありません。</div>`;
+  const m = s.meeting;
+  const done = s.rows.filter(r => r.status === '提出').length, draft = s.rows.filter(r => r.status === '下書き').length;
+  const badge = r => r.status === '提出' ? `<span class="badge ok">提出済み${r.late ? '（締め切り後）' : ''}</span>` : r.status === '下書き' ? '<span class="badge gray">下書き</span>' : '<span class="badge no">まだ</span>';
+  return `
+    <h1>${Number(m.reportMonth.slice(5))}月分の連絡表</h1>
+    <p class="sub">${esc(m.name)}：${esc(m.dateLabel)} ${esc(hm(m.start))}　／　締め切り：${esc(m.deadlineLabel)}</p>
+    ${s.meetings.length > 1 ? `<select data-action="pick-status" aria-label="役員会を選ぶ" style="max-width:360px;margin-bottom:12px">${s.meetings.map(x => `<option value="${x.id}" ${x.id === m.id ? 'selected' : ''}>${esc(x.name)}（${Number(x.reportMonth.slice(5))}月分）</option>`).join('')}</select>` : ''}
+    <div class="counts"><div>提出済み<b style="color:var(--ok)">${done}</b></div><div>下書き<b>${draft}</b></div><div>まだ<b style="color:var(--warn)">${s.rows.length - done - draft}</b></div></div>
+    <div class="actions" style="justify-content:flex-start;margin-bottom:12px">
+      <button class="btn" data-action="remind">まだの人に LINE で知らせる</button>
+      <button class="btn primary" data-action="open-editor" data-id="${m.id}">議案書を見る・確定する</button>
+    </div>
+    ${s.rows.map(r => `<div class="list-row"><div class="grow"><div style="font-weight:700">${esc(r.label)}</div>
+      <div class="hint">${r.status ? esc((r.submittedAt || r.updatedAt).slice(5, 16).replace('-', '/')) : '—'}${r.absent ? '・役員会は欠席' : ''}${r.agenda ? '・審議あり' : ''}${r.files ? `・資料${r.files}件` : ''}${r.linked ? '' : '・LINE 未登録'}</div></div>${badge(r)}</div>`).join('')}`;
+}
+
+// ===== 議案書・議事録 =====
+async function loadDocs() {
+  const r = await withLoading('読み込んでいます…', () => api({ api: 'documents' }));
+  if (r) state.docs = r;
+  render();
+}
+function renderDocs() {
+  const s = state.docs;
+  if (!s) return '';
+  const fileBtns = (files, label) => files ? `<button class="btn small" data-action="open-file" data-id="${files.pdf.id}">${label}（PDF）</button><button class="btn small plain" data-action="open-file" data-id="${files.docx.id}">Word</button>` : '';
+  const rows = s.meetings.map(m => `<div class="list-row"><div class="grow"><div style="font-weight:700">${esc(m.name)}　${esc(m.dateLabel)}</div>
+      <div class="hint">${m.agendaConfirmedAt ? '議案書：確定' : '議案書：まだ'}　${m.minutesConfirmedAt ? '議事録：確定' : '議事録：まだ'}${state.me.isAdmin && m.submitted !== undefined ? `　連絡表：${m.submitted}件` : ''}</div></div>
+      <div class="row">${fileBtns(m.agendaFiles, '議案書')}${fileBtns(m.minutesFiles, '議事録')}
+      ${state.me.isAdmin ? `<button class="btn small primary" data-action="open-editor" data-id="${m.id}">${m.agendaConfirmedAt ? '議事録を書く' : '議案書を作る'}</button>` : ''}</div></div>`).join('');
+  return `<h1>議案書・議事録</h1><p class="sub">確定したものを PDF と Word で見られます。</p>${rows || '<div class="card">まだありません。</div>'}`;
+}
+
+async function openEditor(meetingId) {
+  const r = await withLoading('議案書を組み立てています…', () => api({ api: 'meetingDetail', meetingId }));
+  if (!r) return;
+  const mn = r.minutes;
+  state.editor = {
+    ...r,
+    edit: {
+      attendance: { ...r.defaults.attendance, ...(mn.attendance || {}) },
+      comments: { ...mn.comments }, summaries: { ...mn.summaries }, decisions: { ...mn.decisions },
+      notices: (mn.notices || []).map(n => ({ ...n })),
+      newsletter: mn.newsletter || r.defaults.newsletter,
+      hallUsage: mn.hallUsage || r.defaults.hallUsage,
+    },
+  };
+  state.preview = null;
+  render(); window.scrollTo(0, 0);
+}
+function renderEditor() {
+  const ed = state.editor, e = ed.edit, m = ed.meeting, model = ed.model;
+  const phase = m.agendaConfirmedAt ? 'minutes' : 'agenda';
+  const area = (bind, value, rows, label) => `<label class="hint mark">${label}</label><textarea rows="${rows || 2}" data-bind="${bind}">${esc(value || '')}</textarea>`;
+  return `
+    <button class="btn small plain" data-action="close-editor">← 一覧に戻る</button>
+    <h1 style="margin-top:8px">${esc(m.name)}　${phase === 'agenda' ? '議案書' : '議事録'}</h1>
+    <p class="sub">${esc(m.dateLabel)} ${esc(hm(m.start))}〜${esc(hm(m.end))}　${esc(m.place)}　／　${phase === 'agenda' ? '議案書の段階では、報告への「コメント」を書けます。■ は役員会のあとに書きます' : '■ の欄に、決まったこと・確認したことを書きます'}</p>
+    <div class="card stack"><h2>出席者 <span class="hint">（連絡表から入れました・直せます）</span></h2>
+      <div class="row">${ed.officers.map(o => `<label class="check" style="margin-right:12px"><input type="checkbox" ${e.attendance[o.id] !== false ? 'checked' : ''} data-bind="ed.attendance.${o.id}"> ${esc(o.label)}</label>`).join('')}</div></div>
+    <h2>１．報告事項</h2>
+    ${model.reports.map(rb => `<div class="card stack"><h3>報告者：${esc(rb.label.replace(/\(欠席\)$/, ''))}</h3>
+      <div class="pre">${rb.missing ? '<span class="hint">役員会当日にご報告ください。（連絡表なし）</span>' : esc(rb.lines.join('\n'))}</div>
+      ${rb.files.length ? `<div class="row">${rb.files.map(f => `<button class="btn small plain" data-action="open-file" data-id="${f.pdfId || f.id}">資料：${esc(f.name)}</button>`).join('')}</div>` : ''}
+      <label class="hint">コメント（総務担当から。議案書に「※」で入ります）</label><input type="text" value="${esc(e.comments[rb.officerId] || '')}" data-bind="ed.comments.${rb.officerId}">
+      ${phase === 'minutes' ? area(`ed.summaries.${rb.officerId}`, e.summaries[rb.officerId], 2, '■ 議事要旨') : ''}</div>`).join('')}
+    <h2>２．審議事項</h2>
+    ${model.agenda.length ? model.agenda.map((a, i) => `<div class="card stack"><h3>（${i + 1}）${esc(a.title)}　<span class="hint">${esc(a.proposer)} 起案</span></h3>
+      <div class="pre">${esc(a.body)}</div>${phase === 'minutes' ? area(`ed.decisions.${a.key}`, e.decisions[a.key], 2, '■ 決定事項') : ''}</div>`).join('') : '<div class="card hint">審議事項はありません。</div>'}
+    <h2>３．その他報告・連絡事項</h2>
+    <div class="card stack">
+      ${model.notices.filter(n => !n.added).map((n, i) => `<div><b>（${i + 1}）${esc(n.title)}</b><div class="pre">${esc(n.body)}</div></div>`).join('') || '<div class="hint">会長・総務担当の連絡表から入ります。</div>'}
+      ${phase === 'minutes' ? e.notices.map((n, i) => `<div class="item"><label class="hint mark">■ 当日の連絡事項の見出し</label><input type="text" value="${esc(n.title)}" data-bind="ed.notices.${i}.title">
+        <textarea rows="2" data-bind="ed.notices.${i}.body" aria-label="内容">${esc(n.body)}</textarea>
+        <button class="btn small plain" data-action="remove" data-list="ed.notices" data-i="${i}">消す</button></div>`).join('') + '<button class="btn add" data-action="add" data-list="ed.notices">＋ ■ 当日の連絡事項を足す</button>' : ''}
+    </div>
+    <div class="cols even">
+      <div class="card stack"><h2>「自治会だより」掲載事項・会員動静</h2><div class="hint">自動で入れました・直せます</div>
+        <textarea rows="6" data-bind="ed.newsletter">${esc(e.newsletter)}</textarea>
+        <button class="btn small plain" data-action="reset-auto" data-key="newsletter">自動の文に戻す</button></div>
+      <div class="card stack"><h2>自治会館 ${model.hallMonth}月の使用状況</h2><div class="hint">自治会館担当の連絡表（無ければ予約）から入れました・直せます</div>
+        <textarea rows="6" data-bind="ed.hallUsage">${esc(e.hallUsage)}</textarea>
+        <button class="btn small plain" data-action="reset-auto" data-key="hallUsage">自動の文に戻す</button></div>
+    </div>
+    <div class="actions">
+      <button class="btn" data-action="save-minutes">途中で保存</button>
+      <button class="btn plain" data-action="preview" data-mode="agenda">議案書を見る</button>
+      ${phase === 'minutes' ? '<button class="btn plain" data-action="preview" data-mode="minutes">議事録を見る</button>' : ''}
+      <button class="btn primary" data-action="confirm" data-mode="${phase}">${phase === 'agenda' ? '議案書を確定して LINE で知らせる' : '議事録を確定して LINE で知らせる'}</button>
+    </div>
+    ${phase === 'minutes' ? '<div class="actions"><button class="btn small plain" data-action="confirm" data-mode="agenda">議案書を作り直す（知らせない）</button></div>' : ''}`;
+}
+function minutesPayload() {
+  const e = state.editor.edit, d = state.editor.defaults;
+  return { ...e, newsletter: e.newsletter === d.newsletter ? '' : e.newsletter, hallUsage: e.hallUsage === d.hallUsage ? '' : e.hallUsage };
+}
+async function saveMinutes(quiet) {
+  const r = await withLoading('保存しています…', () => api({ api: 'saveMinutes', meetingId: state.editor.meeting.id, minutes: minutesPayload() }));
+  if (r && !quiet) toast(r.message);
+  return !!r;
+}
+async function showPreview(mode) {
+  if (!(await saveMinutes(true))) return;
+  const r = await withLoading('組み立てています…', () => api({ api: 'preview', meetingId: state.editor.meeting.id, mode }));
+  if (!r) return;
+  state.preview = r.model;
+  render(); window.scrollTo(0, 0);
+}
+function renderPreview() {
+  const m = state.preview, minutes = m.mode === 'minutes';
+  const box = r => {
+    const lines = r.missing ? ['役員会当日にご報告ください。'] : r.lines.slice();
+    if (r.files.length) lines.push(`${minutes ? '■配布資料' : '資料'} ${r.files.map(f => `「${f.name}」`).join('')}`);
+    if (r.comment) lines.push('※' + r.comment);
+    if (minutes && r.summary) r.summary.split('\n').forEach(l => lines.push('■' + l));
+    return `<div class="box"><div class="h">報告者：${esc(r.label)}</div><div class="b">${esc(lines.join('\n'))}</div></div>`;
+  };
+  return `<button class="btn small plain" data-action="close-preview">← 編集に戻る</button>
+    <div class="doc" style="margin-top:8px">
+      <h1>${esc(m.title)}</h1><p style="text-align:right">作成：${esc(m.createdText)}</p>
+      <p>開催日時：${esc(m.dateText)}<br>開催場所：${esc(m.place)}<br>出席者（敬称略）${m.attendCount !== null ? `（${m.attendCount}名）` : ''}：${m.attendanceGroups.map(g => `${esc(g.post)} ${esc(g.names)}`).join('　')}</p>
+      <h2>１．報告事項${minutes ? '　（■部に議事要旨を記載）' : ''}</h2>${m.reports.map(box).join('')}
+      <h2>２．審議事項</h2>${m.agenda.length ? m.agenda.map((a, i) => `<p><b>（${i + 1}）${esc(a.title)}　（${esc(a.proposer)} 起案）</b><br><span class="pre">${esc(a.body)}</span>${minutes && a.decision ? `<br><span class="pre">${esc(a.decision.split('\n').map(l => '■' + l).join('\n'))}</span>` : ''}</p>`).join('') : '<p>なし。</p>'}
+      <h2>３．その他報告・連絡事項</h2>${m.notices.length ? m.notices.map((n, i) => `<p><b>${n.added ? '■' : ''}（${i + 1}）${esc(n.title)}</b><br><span class="pre">${esc(n.body)}</span></p>`).join('') : '<p>なし。</p>'}
+      <h2>「自治会だより」掲載事項</h2><p class="pre">${esc(m.newsletter || 'なし。')}</p>
+      <h2>自治会館${m.hallMonth}月度使用状況</h2><p class="pre">${esc(m.hallUsage || 'なし。')}</p>
+      <h2>次月の活動予定（実施済みも含む）</h2><p class="pre">${esc(m.schedule.join('\n') || 'なし。')}</p>
+      <p style="text-align:right">以上</p>
+    </div>`;
+}
+async function confirmDoc(mode, notify) {
+  const label = mode === 'minutes' ? '議事録' : '議案書';
+  if (!confirm(notify ? `${label}を確定して、PDF と Word を作り、役員全員に LINE で知らせます。よろしいですか？` : `${label}を作り直します（LINE では知らせません）。よろしいですか？`)) return;
+  if (!(await saveMinutes(true))) return;
+  const r = await withLoading(`${label}を作っています…（少し時間がかかります）`, () => api({ api: 'confirm', meetingId: state.editor.meeting.id, mode, notify }));
+  if (!r) return;
+  toast(r.message);
+  await openEditor(state.editor.meeting.id);
+}
+
+// ===== 日程と行事 =====
+async function loadSchedule() {
+  const term = state.scheduleTerm || state.me.term;
+  state.eventsMonth = state.eventsMonth || jstToday().slice(0, 7);
+  const [s, ev] = await withLoading('日程を読み込んでいます…', () => Promise.all([api({ api: 'schedule', term }), api({ api: 'events', month: state.eventsMonth })])) || [];
+  if (s) { state.schedule = s; state.scheduleTerm = s.term; }
+  if (ev) state.events = { list: ev.events.map(e => ({ id: e.id, date: e.date, time: e.time, name: e.name })) };
+  render();
+}
+function renderSchedule() {
+  const s = state.schedule;
+  if (!s) return '';
+  const mt = state.editingMeeting;
+  const resBadge = r => !r ? '' : `<span class="badge ${r.state === 'ok' ? 'ok' : 'no'}">${esc(r.text)}</span>`;
+  const meetingForm = (title, saveLabel) => `<div class="item"><b>${title}</b>
+      <div class="row"><label class="grow">開催日<input type="date" value="${esc(mt.date)}" data-bind="mt.date"></label>
+      <label style="width:120px">開始<input type="time" value="${esc(mt.start)}" data-bind="mt.start"></label>
+      <label style="width:120px">終了<input type="time" value="${esc(mt.end)}" data-bind="mt.end"></label></div>
+      <label>場所<input type="text" value="${esc(mt.place)}" data-bind="mt.place"></label>
+      ${mt.id && mt.kind === '定時' ? '<div class="hint">締め切りは開催日の4日前に自動で動きます</div>' : ''}
+      <div class="row"><button class="btn primary" data-action="save-meeting">${saveLabel}</button><button class="btn plain" data-action="cancel-meeting">やめる</button></div></div>`;
+  const ev = state.events;
+  return `
+    <div class="cols even">
+      <div>
+        <h1>第${s.term}期 役員会の日程</h1>
+        <p class="hint">第一日曜（4日以内なら翌週の日曜）で入れてあります。締め切りは4日前です。どれも直せます。</p>
+        <div class="row" style="margin-bottom:10px"><button class="btn small plain" data-action="sched-term" data-term="${s.term - 1}">← 第${s.term - 1}期</button><button class="btn small plain" data-action="sched-term" data-term="${s.term + 1}">第${s.term + 1}期 →</button></div>
+        ${s.meetings.map(m => mt && mt.id === m.id ? meetingForm(`${esc(m.name)}を直す`, '保存') : `<div class="list-row"><div class="grow"><div style="font-weight:700">${esc(m.dateLabel)} ${esc(hm(m.start))}〜${esc(hm(m.end))}${m.dateManual ? ' <span class="hint">（手で変更）</span>' : ''}</div>
+          <div class="hint">${esc(m.name)}${m.reportMonth ? `・${Number(m.reportMonth.slice(5))}月分・締め切り ${esc(m.deadlineLabel)}` : ''}　${esc(m.place)}</div>${resBadge(m.reservation)}</div>
+          <button class="btn small plain" data-action="edit-meeting" data-id="${m.id}">日を変える</button>
+          ${m.kind === '臨時' ? `<button class="btn small danger" data-action="delete-meeting" data-id="${m.id}">消す</button>` : ''}</div>`).join('')}
+        ${mt && !mt.id ? meetingForm('臨時役員会を足す', '足す') : `<button class="btn add" data-action="add-meeting">＋ 臨時役員会を足す</button>`}
+        ${s.hasReservations ? '' : '<p class="hint">予約システムのスプレッドシートが設定されていないため、予約の有無は出ていません。</p>'}
+      </div>
+      <div>
+        <h1>${monthLabel(state.eventsMonth)}の行事</h1>
+        <p class="hint">役員みんなが出る行事を入れます。連絡表で「出た／欠席」を付けられるようになります。</p>
+        <div class="row" style="margin-bottom:10px"><button class="btn small plain" data-action="ev-month" data-n="-1">← 前の月</button><button class="btn small plain" data-action="ev-month" data-n="1">次の月 →</button>
+          <button class="btn small" data-action="copy-events">前の月から写す</button></div>
+        <div class="card stack">
+          ${ev && ev.list.length ? ev.list.map((e, i) => `<div class="row"><input type="date" style="width:160px" value="${esc(e.date)}" data-bind="ev.list.${i}.date" aria-label="日付">
+            <input type="time" style="width:110px" value="${esc(e.time)}" data-bind="ev.list.${i}.time" aria-label="時刻">
+            <input type="text" class="grow" style="min-width:140px" value="${esc(e.name)}" data-bind="ev.list.${i}.name" aria-label="行事" placeholder="例：見守りパトロール">
+            <button class="btn small plain" data-action="remove" data-list="ev.list" data-i="${i}">消す</button></div>`).join('') : '<div class="hint">まだ行事がありません。</div>'}
+          <button class="btn add" data-action="add" data-list="ev.list">＋ 行事を足す</button>
+          <button class="btn primary" data-action="save-events">行事を保存</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ===== 役員名簿 =====
+async function loadRoster() {
+  const r = await withLoading('名簿を読み込んでいます…', () => api({ api: 'roster', term: state.rosterTerm || undefined }));
+  if (r) { state.roster = r; state.rosterTerm = r.term; }
+  render();
+}
+const POSTS = ['会長', '副会長', '区長', '監事'];
+const ACCESS = ['管理', '見る・出す', '見るだけ'];
+const EXTRAS = ['会計', '自治会館', '連絡事項'];
+function renderRoster() {
+  const s = state.roster;
+  if (!s) return '';
+  const of = state.editingOfficer;
+  const form = () => `<div class="item"><b>${of.id ? esc(of.name) + 'さんを直す' : '役員を足す'}</b>
+      <div class="row"><label class="grow">役職<select data-bind="of.post">${POSTS.map(p => `<option ${of.post === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+      <label class="grow">区<input type="text" value="${esc(of.district)}" data-bind="of.district" placeholder="例：2区"></label></div>
+      <label>担当<input type="text" value="${esc(of.duty)}" data-bind="of.duty" placeholder="例：総務・会計・自治会館"></label>
+      <label>氏名<input type="text" value="${esc(of.name)}" data-bind="of.name" placeholder="例：大矢 祐史（名字のあとに空白）"></label>
+      <label>並び順（同じ役職の中で小さい順）<input type="number" value="${esc(of.order === 999 ? '' : of.order)}" data-bind="of.order"></label>
+      <label>できること<select data-bind="of.access">${ACCESS.map(a => `<option ${of.access === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+      ${of.post === '監事' ? '<div class="hint">監事は連絡表を出しません</div>' : `<label class="check"><input type="checkbox" ${of.reports !== false ? 'checked' : ''} data-bind="of.reports"> 連絡表を出す</label>`}
+      <div class="hint">連絡表に足す欄</div>
+      <div class="row">${EXTRAS.map(x2 => `<label class="check" style="margin-right:12px"><input type="checkbox" ${(of.extras || []).includes(x2) ? 'checked' : ''} data-action="toggle-extra" data-v="${x2}"> ${x2}</label>`).join('')}</div>
+      <div class="row"><button class="btn primary" data-action="save-officer">保存</button><button class="btn plain" data-action="cancel-officer">やめる</button>
+      ${of.id ? `<button class="btn danger" data-action="delete-officer">名簿から外す</button>` : ''}</div></div>`;
+  return `
+    <h1>第${s.term}期 役員名簿 ${s.term === s.currentTerm ? '<span class="badge ok">使用中</span>' : '<span class="badge gray">使っていない名簿</span>'}</h1>
+    <p class="sub">LINE がつながった人だけが、連絡表を出したり議案書を見たりできます。</p>
+    <div class="row" style="margin-bottom:12px">${s.terms.map(t => `<button class="btn small ${t === s.term ? '' : 'plain'}" data-action="roster-term" data-term="${t}">第${t}期</button>`).join('')}
+      ${s.terms.includes(s.currentTerm + 1) ? '' : `<button class="btn small" data-action="create-term">第${s.currentTerm + 1}期の名簿を作る</button>`}
+      ${s.term !== s.currentTerm ? `<button class="btn small primary" data-action="switch-term">この名簿に切り替える</button>` : ''}</div>
+    ${s.officers.map(o => of && of.id === o.id ? form() : `<div class="list-row"><div class="grow"><div style="font-weight:700">${esc(o.label)}　<span class="sub">${esc(o.name)}</span></div>
+        <div class="hint">${esc(o.access)}・${o.reports ? '連絡表を出す' : '連絡表は出さない'}${o.extras.length ? '・' + esc(o.extras.join('・')) + 'の欄' : ''}</div>
+        ${state.codes[o.id] || o.linkCode ? `<div class="row" style="margin-top:6px"><span class="code">${esc(state.codes[o.id] || o.linkCode)}</span><span class="hint">登録番号（${esc(dateLabel(o.linkCodeExpires))}まで・1回だけ）<br>本人に伝え、役員報告の画面で入れてもらいます</span></div>` : ''}</div>
+        <span class="badge ${o.linked ? 'ok' : 'no'}">${o.linked ? 'LINE OK' : 'LINE まだ'}</span>
+        <div class="row"><button class="btn small plain" data-action="edit-officer" data-id="${o.id}">直す</button>
+        <button class="btn small" data-action="issue-code" data-id="${o.id}">${o.linked ? '番号を出し直す' : '登録番号を出す'}</button>
+        ${o.linked ? `<button class="btn small plain" data-action="unlink" data-id="${o.id}">LINE を外す</button>` : ''}</div></div>`).join('')}
+    ${of && !of.id ? form() : '<button class="btn add" data-action="add-officer">＋ 役員を足す</button>'}`;
+}
+
+// ===== 操作 =====
+document.addEventListener('input', ev => {
+  const el = ev.target; const bind = el.dataset && el.dataset.bind;
+  if (!bind) return;
+  const root = bindRoot(); if (!root) return;
+  const value = el.type === 'checkbox' ? el.checked : el.value;
+  setPath(root, bind, value);
+  if (el.dataset.manual) { const row = getPath(root, el.dataset.manual); if (row) row.manual = true; }
+  if (bind.startsWith('extras.hallIncome') && $('hall-total')) {
+    $('hall-total').textContent = (x().hallIncome || []).reduce((s, i) => s + (Number(String(i.amount).replace(/[,，円\s]/g, '')) || 0), 0).toLocaleString('ja-JP');
+  }
+});
+document.addEventListener('change', ev => {
+  const el = ev.target;
+  if (el.id === 'file-input') { uploadFiles(el.files); el.value = ''; return; }
+  if (el.dataset.action === 'pick-meeting') loadReport(el.value);
+  if (el.dataset.action === 'pick-status') loadStatus(el.value);
+  if (el.dataset.bind) el.dispatchEvent(new Event('input', { bubbles: true }));
+  if (el.dataset.bind === 'of.post') render();
+});
+document.addEventListener('dragover', ev => { const d = ev.target.closest && ev.target.closest('#drop'); if (d) { ev.preventDefault(); d.classList.add('over'); } });
+document.addEventListener('dragleave', ev => { const d = ev.target.closest && ev.target.closest('#drop'); if (d) d.classList.remove('over'); });
+document.addEventListener('drop', ev => { const d = ev.target.closest && ev.target.closest('#drop'); if (d) { ev.preventDefault(); d.classList.remove('over'); uploadFiles(ev.dataTransfer.files); } });
+
+document.addEventListener('click', async ev => {
+  const tabBtn = ev.target.closest('[data-tab]');
+  if (tabBtn) { await switchTab(tabBtn.dataset.tab); return; }
+  const el = ev.target.closest('[data-action]');
+  if (!el || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type !== 'checkbox')) return;
+  const a = el.dataset.action, d = el.dataset;
+  switch (a) {
+    case 'link': return doLink();
+    case 'attend': rep().attendance = d.v; return render();
+    case 'yn': { const map = rep()[d.map]; map[d.id] = map[d.id] === d.v ? undefined : d.v; if (!map[d.id]) delete map[d.id]; return render(); }
+    case 'add': { const list = getPath(listRoot(d.list), d.list) || []; list.push(NEW_ITEMS[d.list]()); setPath(listRoot(d.list), d.list, list); return render(); }
+    case 'remove': { const list = getPath(listRoot(d.list), d.list); list.splice(Number(d.i), 1); return render(); }
+    case 'refill-hall': {
+      const manual = (x().hallUsage || []).filter(u => u.manual);
+      x().hallUsage = manual.concat((state.report.hallUsageAuto || []).filter(u => !manual.some(m => m.org === u.org)));
+      toast('予約から入れ直しました（手で直した行はそのままです）。'); return render();
+    }
+    case 'save-report': return saveReport(false);
+    case 'submit-report': return saveReport(true);
+    case 'open-file': return openFile(d.id);
+    case 'remind': {
+      if (!confirm('まだ出していない人に、LINE で知らせます。よろしいですか？')) return;
+      const r = await withLoading('知らせています…', () => api({ api: 'remind', meetingId: state.status.meeting.id }));
+      if (r) toast(r.message); return;
+    }
+    case 'open-editor': state.tab = 'docs'; renderTabs(); return openEditor(d.id);
+    case 'close-editor': state.editor = null; return loadDocs();
+    case 'save-minutes': return saveMinutes(false);
+    case 'preview': return showPreview(d.mode);
+    case 'close-preview': state.preview = null; return render();
+    case 'reset-auto': state.editor.edit[d.key] = state.editor.defaults[d.key]; return render();
+    case 'confirm': return confirmDoc(d.mode, !el.textContent.includes('知らせない'));
+    case 'sched-term': state.scheduleTerm = Number(d.term); state.editingMeeting = null; return loadSchedule();
+    case 'edit-meeting': { const m = state.schedule.meetings.find(x2 => x2.id === d.id); state.editingMeeting = { id: m.id, kind: m.kind, date: m.date, start: m.start, end: m.end, place: m.place }; return render(); }
+    case 'add-meeting': state.editingMeeting = { id: '', date: '', start: '09:00', end: '12:00', place: '自治会館' }; return render();
+    case 'cancel-meeting': state.editingMeeting = null; return render();
+    case 'save-meeting': {
+      const r = await withLoading('保存しています…', () => api({ api: 'saveMeeting', meeting: state.editingMeeting }));
+      if (r) { toast(r.message); state.editingMeeting = null; await loadSchedule(); } return;
+    }
+    case 'delete-meeting': {
+      if (!confirm('この臨時役員会を消します。よろしいですか？')) return;
+      const r = await withLoading('消しています…', () => api({ api: 'deleteMeeting', id: d.id }));
+      if (r) { toast(r.message); await loadSchedule(); } return;
+    }
+    case 'ev-month': state.eventsMonth = addMonth(state.eventsMonth, Number(d.n)); return loadSchedule();
+    case 'copy-events': {
+      const r = await withLoading('写しています…', () => api({ api: 'copyEvents', month: state.eventsMonth }));
+      if (r) { toast(r.message); await loadSchedule(); } return;
+    }
+    case 'save-events': {
+      const r = await withLoading('保存しています…', () => api({ api: 'saveEvents', month: state.eventsMonth, events: state.events.list }));
+      if (r) { toast(r.message); await loadSchedule(); } return;
+    }
+    case 'roster-term': state.rosterTerm = Number(d.term); state.editingOfficer = null; return loadRoster();
+    case 'add-officer': state.editingOfficer = { id: '', post: '区長', district: '', duty: '', name: '', order: 999, access: '見る・出す', reports: true, extras: [] }; return render();
+    case 'edit-officer': state.editingOfficer = JSON.parse(JSON.stringify(state.roster.officers.find(o => o.id === d.id))); return render();
+    case 'cancel-officer': state.editingOfficer = null; return render();
+    case 'toggle-extra': { const list = state.editingOfficer.extras; const i = list.indexOf(d.v); if (el.checked && i < 0) list.push(d.v); if (!el.checked && i >= 0) list.splice(i, 1); return; }
+    case 'save-officer': {
+      const r = await withLoading('保存しています…', () => api({ api: 'saveOfficer', officer: { ...state.editingOfficer, term: state.roster.term } }));
+      if (r) { toast(r.message); state.editingOfficer = null; await loadRoster(); } return;
+    }
+    case 'delete-officer': {
+      if (!confirm(`${state.editingOfficer.name}さんを名簿から外します。よろしいですか？`)) return;
+      const r = await withLoading('外しています…', () => api({ api: 'deleteOfficer', id: state.editingOfficer.id, term: state.roster.term }));
+      if (r) { toast(r.message); state.editingOfficer = null; await loadRoster(); } return;
+    }
+    case 'issue-code': {
+      const o = state.roster.officers.find(x2 => x2.id === d.id);
+      if (o.linked && !confirm(`${o.name}さんの LINE はつながっています。番号を出し直すと、本人が番号を入れたときに、つなぎ直されます。よろしいですか？`)) return;
+      const r = await withLoading('番号を出しています…', () => api({ api: 'issueCode', id: d.id, term: state.roster.term }));
+      if (r) { state.codes[d.id] = r.code; o.linkCodeExpires = r.expires; render(); } return;
+    }
+    case 'unlink': {
+      if (!confirm('この役員の LINE のつながりを外します。よろしいですか？')) return;
+      const r = await withLoading('外しています…', () => api({ api: 'unlinkOfficer', id: d.id, term: state.roster.term }));
+      if (r) { toast(r.message); await loadRoster(); } return;
+    }
+    case 'create-term': {
+      const t = state.roster.currentTerm + 1;
+      if (!confirm(`今の名簿を写して、第${t}期の名簿を作ります。よろしいですか？`)) return;
+      const r = await withLoading('作っています…', () => api({ api: 'createTerm', term: t }));
+      if (r) { toast(r.message); state.rosterTerm = r.term; await loadRoster(); } return;
+    }
+    case 'switch-term': {
+      if (!confirm(`第${state.roster.term}期の名簿に切り替えます。切り替えると、この名簿の役員だけが使えるようになります。よろしいですか？`)) return;
+      const r = await withLoading('切り替えています…', () => api({ api: 'switchTerm', term: state.roster.term }));
+      if (r) { toast(r.message); await start(); } return;
+    }
+  }
+});
+
+// ===== 起動 =====
+async function start() {
+  const me = await api({ api: 'init' });
+  state.me = me;
+  if (!me.registered) { $('tabs').classList.add('hidden'); $('who').textContent = ''; renderRegister(); return; }
+  $('who').textContent = me.officer.label + '（LINE でログイン中）';
+  const requested = new URLSearchParams(location.search).get('tab');
+  const tabs = TAB_DEFS.filter(t => t.show(me)).map(t => t.id);
+  await switchTab(tabs.includes(requested) ? requested : tabs[0]);
+}
+async function main() {
+  if (ENV === 'dev') $('env-badge').classList.remove('hidden');
+  try {
+    if (!CONFIG.LIFF_ID || !CONFIG.API_URL) throw new Error('この画面の接続先（LIFF ID・GAS の URL）がまだ設定されていません。');
+    await liff.init({ liffId: CONFIG.LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    await start();
+  } catch (e) {
+    $('fatal').textContent = e.message || 'エラーが発生しました。画面を閉じて、もう一度開いてください。';
+    $('fatal').classList.remove('hidden');
+  } finally {
+    $('loading').classList.add('hidden');
+  }
+}
+main();
+</script>
+</body>
+</html>

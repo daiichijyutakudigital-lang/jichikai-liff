@@ -679,6 +679,11 @@ function renderRoster() {
   return `
     <h1>第${s.term}期 役員名簿 ${s.term === s.currentTerm ? '<span class="badge ok">使用中</span>' : '<span class="badge gray">使っていない名簿</span>'}</h1>
     <p class="sub">LINE がつながった人だけが、連絡表を出したり議案書を見たりできます。</p>
+    ${state.me.officer.id ? '' : `<div class="card stack" style="border:2px solid var(--theme)">
+      <h2>あなた（システム管理者）を名簿につなぐ</h2>
+      <p class="hint">今は名簿に載っていない「システム管理者」として入っています。ご自身を名簿に足して「登録番号を出す」を押し、その番号をここに入れると、その役員として連絡表を出せるようになります。</p>
+      <div class="row"><input id="link-code" type="text" inputmode="numeric" maxlength="7" class="grow" style="max-width:200px" placeholder="登録番号" aria-label="登録番号">
+      <button class="btn primary" data-action="link">つなぐ</button></div></div>`}
     <div class="row" style="margin-bottom:12px">${s.terms.map(t => `<button class="btn small ${t === s.term ? '' : 'plain'}" data-action="roster-term" data-term="${t}">第${t}期</button>`).join('')}
       ${s.terms.includes(s.currentTerm + 1) ? '' : `<button class="btn small" data-action="create-term">第${s.currentTerm + 1}期の名簿を作る</button>`}
       ${s.term !== s.currentTerm ? `<button class="btn small primary" data-action="switch-term">この名簿に切り替える</button>` : ''}</div>

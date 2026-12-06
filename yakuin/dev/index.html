@@ -149,6 +149,7 @@ const state = {
   report: null,       // apiReport の結果
   status: null,
   docs: null,
+  handover: null,     // 引き継ぎ資料の一覧（apiHandover の結果）
   editor: null,       // 議案書・議事録の編集（apiMeetingDetail の結果と、編集中の値）
   preview: null,
   schedule: null, scheduleTerm: null, editingMeeting: null, addingMeeting: false,
@@ -192,6 +193,7 @@ const TAB_DEFS = [
   { id: 'report', label: '連絡表', show: me => me.officer.reports },
   { id: 'status', label: '提出状況', show: me => me.isAdmin },
   { id: 'docs', label: '議案書・議事録', show: () => true },
+  { id: 'handover', label: '引き継ぎ資料', show: () => true },
   { id: 'schedule', label: '日程と行事', show: me => me.isAdmin },
   { id: 'roster', label: '役員名簿', show: me => me.isAdmin },
 ];
@@ -204,12 +206,12 @@ async function switchTab(tab) {
   state.tab = tab;
   state.editor = null; state.preview = null;
   renderTabs();
-  const loaders = { report: loadReport, status: loadStatus, docs: loadDocs, schedule: loadSchedule, roster: loadRoster };
+  const loaders = { report: loadReport, status: loadStatus, docs: loadDocs, handover: loadHandover, schedule: loadSchedule, roster: loadRoster };
   await loaders[tab]();
   window.scrollTo(0, 0);
 }
 function render() {
-  const fn = { report: renderReport, status: renderStatus, docs: renderDocs, schedule: renderSchedule, roster: renderRoster }[state.tab];
+  const fn = { report: renderReport, status: renderStatus, docs: renderDocs, handover: renderHandover, schedule: renderSchedule, roster: renderRoster }[state.tab];
   $('view').innerHTML = state.preview ? renderPreview() : state.editor ? renderEditor() : fn();
 }
 
@@ -251,7 +253,7 @@ function renderReport() {
   const statusText = r.status === '提出' ? '<span class="badge ok">提出済み</span>' : r.status === '下書き' ? '<span class="badge gray">下書き</span>' : '<span class="badge no">まだ</span>';
   const evRow = (e, map, yes) => {
     const v = r[map][e.id] || '';
-    return `<div class="ev"><div class="grow"><div class="when">${esc(e.label.split(' ')[0])}${e.time ? ' ' + esc(hm(e.time)) : ''}</div><div>${esc(e.name)}</div></div>
+    return `<div class="ev"><div class="grow"><div class="when">${esc(e.label.split(' ')[0])}</div><div>${esc(e.name)}</div></div>
       <button class="yn y" aria-pressed="${v === 'y'}" data-action="yn" data-map="${map}" data-id="${e.id}" data-v="y">${yes}</button>
       <button class="yn n" aria-pressed="${v === 'n'}" data-action="yn" data-map="${map}" data-id="${e.id}" data-v="n">欠席</button></div>`;
   };
@@ -438,8 +440,8 @@ function toBase64(file) {
     reader.readAsDataURL(file);
   });
 }
-async function openFile(fileId) {
-  const r = await withLoading('ファイルを開いています…', () => api({ api: 'file', fileId }));
+async function openFile(fileId, apiName, loadingText) {
+  const r = await withLoading(loadingText || 'ファイルを開いています…', () => api({ api: apiName || 'file', fileId }));
   if (!r) return;
   const bytes = Uint8Array.from(atob(r.data), c => c.charCodeAt(0));
   const url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
@@ -490,6 +492,25 @@ function renderDocs() {
       <div class="row">${fileBtns(m.agendaFiles, '議案書')}${fileBtns(m.minutesFiles, '議事録')}
       ${state.me.isAdmin ? `<button class="btn small primary" data-action="open-editor" data-id="${m.id}">${m.agendaConfirmedAt ? '議事録を書く' : '議案書を作る'}</button>` : ''}</div></div>`).join('');
   return `<h1>議案書・議事録</h1><p class="sub">確定したものを PDF と Word で見られます。</p>${rows || '<div class="card">まだありません。</div>'}`;
+}
+
+// ===== 引き継ぎ資料（見るだけ） =====
+async function loadHandover() {
+  if (!state.handover) {
+    const r = await withLoading('引き継ぎ資料を読み込んでいます…', () => api({ api: 'handover' }));
+    if (r) state.handover = r;
+  }
+  render();
+}
+function renderHandover() {
+  const s = state.handover;
+  if (!s) return '';
+  const fileName = n => n.replace(/\.(docx?|xlsx?|pptx?|pdf)$/i, '');
+  const groups = s.groups.map(g => `<h2 style="margin:20px 0 8px">${esc(g.path || '（フォルダの直下）')}</h2>
+    ${g.files.map(f => `<div class="list-row"><div class="grow"><div style="font-weight:700">${esc(fileName(f.name))}</div>
+      <div class="hint">更新：${esc(f.updated.replace(/-/g, '/'))}</div></div>
+      <button class="btn small" data-action="open-handover" data-id="${esc(f.id)}">開く</button></div>`).join('')}`).join('');
+  return `<h1>引き継ぎ資料</h1><p class="sub">見るだけです（PDF で開きます。ここからは直せません）。初めて開く資料は、PDF を作るので少し時間がかかります。</p>${groups || '<div class="card">まだありません。</div>'}`;
 }
 
 async function openEditor(meetingId) {
@@ -647,7 +668,6 @@ function renderSchedule() {
           <button class="btn small" data-action="copy-events">前の月から写す</button></div>
         <div class="card stack">
           ${ev && ev.list.length ? ev.list.map((e, i) => `<div class="row"><input type="date" style="width:160px" value="${esc(e.date)}" data-bind="ev.list.${i}.date" aria-label="日付">
-            <input type="time" style="width:110px" value="${esc(e.time)}" data-bind="ev.list.${i}.time" aria-label="時刻">
             <input type="text" class="grow" style="min-width:140px" value="${esc(e.name)}" data-bind="ev.list.${i}.name" aria-label="行事" placeholder="例：見守りパトロール">
             <button class="btn small plain" data-action="remove" data-list="ev.list" data-i="${i}">消す</button></div>`).join('') : '<div class="hint">まだ行事がありません。</div>'}
           <button class="btn add" data-action="add" data-list="ev.list">＋ 行事を足す</button>
@@ -752,6 +772,7 @@ document.addEventListener('click', async ev => {
     case 'save-report': return saveReport(false);
     case 'submit-report': return saveReport(true);
     case 'open-file': return openFile(d.id);
+    case 'open-handover': return openFile(d.id, 'handoverFile', '資料を開いています…');
     case 'remind': {
       if (!confirm('まだ出していない人に、LINE で知らせます。よろしいですか？')) return;
       const r = await withLoading('知らせています…', () => api({ api: 'remind', meetingId: state.status.meeting.id }));

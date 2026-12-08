@@ -348,6 +348,7 @@
   .photo-viewer img { max-width: 100%; max-height: 80vh; border-radius: 8px; }
   .tl-row.busy .tl-what { font-weight: 700; font-size: 1.1176rem; }
   .tl-row .tl-purpose { display: block; font-weight: 400; font-size: 0.9412rem; }
+  .tl-row .tl-who { display: block; font-weight: 400; font-size: 0.9412rem; color: var(--muted); }
   .tl-row.free { background: var(--theme-soft); color: var(--theme); }
 </style>
 </head>
@@ -589,6 +590,16 @@
     <button class="btn-primary" id="btn-cancel-yes" style="background:var(--alert)">取り消す</button>
     <button class="btn-danger hidden" id="btn-cancel-series"></button>
     <button class="btn-secondary" id="btn-cancel-no">取り消さない</button>
+  </div>
+</div>
+
+<!-- 空きカレンダーで押した予約の詳細 -->
+<div class="overlay hidden" id="vc-detail-overlay" role="dialog" aria-modal="true" aria-labelledby="vc-detail-title">
+  <div class="sheet">
+    <h3 id="vc-detail-title">予約の内容</h3>
+    <table class="summary" id="vc-detail-table"></table>
+    <button class="btn-primary hidden" id="vc-detail-report">退出チェックを見る</button>
+    <button class="btn-secondary" id="vc-detail-close">閉じる</button>
   </div>
 </div>
 
@@ -1644,6 +1655,26 @@ function selectVcDate(date) {
 /**
  * 選んだ日の予約を時間順に並べ、あいだの空き時間も「空き」として表示する。
  */
+function whoLine(r) {
+  const a = r.applicantName || '', p = r.responsibleName || '';
+  if (!a && !p) return ''; // 手書き台帳から取り込んだ予約には名前がない
+  const text = a === p ? `申込者・責任者：${a}` : [a && `申込者：${a}`, p && `責任者：${p}`].filter(Boolean).join('／');
+  return `<span class="tl-who">${esc(text)}</span>`;
+}
+function openVcDetail(r) {
+  const none = '（記録なし）';
+  $('vc-detail-table').innerHTML = summaryRows([
+    ['日にち', dispDate(r.date), true],
+    ['時間', `${dispTime(r.start)} 〜 ${dispTime(r.end)}`, true],
+    ['団体', r.organization],
+    ['利用目的', r.purpose || none],
+    ['申込者', r.applicantName || none],
+    ['利用責任者', r.responsibleName || none],
+  ]);
+  $('vc-detail-report').classList.toggle('hidden', !r.id);
+  $('vc-detail-report').onclick = () => { $('vc-detail-overlay').classList.add('hidden'); openReport(r.id); };
+  $('vc-detail-overlay').classList.remove('hidden');
+}
 function renderVcDay() {
   const date = state.vcDate;
   const list = vcReservationsOn(date).slice().sort((a, b) => a.start.localeCompare(b.start));
@@ -1652,24 +1683,25 @@ function renderVcDay() {
   let cursor = openingTime;
   list.forEach(r => {
     if (r.start > cursor) rows.push({ start: cursor, end: r.start, free: true });
-    rows.push({ start: r.start, end: r.end, free: false, organization: r.organization, purpose: r.purpose, id: r.id, checkReported: r.checkReported });
+    rows.push({ start: r.start, end: r.end, free: false, date, organization: r.organization, purpose: r.purpose, applicantName: r.applicantName, responsibleName: r.responsibleName, id: r.id, checkReported: r.checkReported });
     if (r.end > cursor) cursor = r.end;
   });
   if (cursor < closingTime) rows.push({ start: cursor, end: closingTime, free: true });
 
   $('vc-day-title').textContent = dispDate(date);
   const { today, nowTime } = state.rules;
-  $('vc-timeline').innerHTML = rows.map(r => {
+  $('vc-timeline').innerHTML = rows.map((r, i) => {
     const inner = `
       <span class="tl-time">${esc(dispTime(r.start))}〜${esc(dispTime(r.end))}</span>
-      <span class="tl-what">${r.free ? '空き' : esc(r.organization)}${r.purpose ? `<span class="tl-purpose">${esc(r.purpose)}</span>` : ''}</span>`;
-    // 予約IDが付いている（＝管理者）ときだけ、押すと退出チェックの報告を開く
-    if (r.free || !r.id) return `<div class="tl-row ${r.free ? 'free' : 'busy'}">${inner}</div>`;
+      <span class="tl-what">${r.free ? '空き' : esc(r.organization)}${r.purpose ? `<span class="tl-purpose">${esc(r.purpose)}</span>` : ''}${r.free ? '' : whoLine(r)}</span>`;
+    if (r.free) return `<div class="tl-row free">${inner}</div>`;
+    // 予約を押すと詳しい内容を出す。予約IDが付いている（＝管理者）ときは、退出チェックの状態も出す
     const started = date < today || (date === today && r.start <= nowTime);
-    const status = r.checkReported ? '<span class="tl-status reported">✓ 報告済み</span>'
+    const status = !r.id ? '' : r.checkReported ? '<span class="tl-status reported">✓ 報告済み</span>'
       : started ? '<span class="tl-status unreported">未報告</span>' : '';
-    return `<button class="tl-row busy" data-report="${esc(r.id)}" aria-label="${esc(dispTime(r.start))}から ${esc(r.organization)} の退出チェックを見る">${inner}${status}</button>`;
+    return `<button class="tl-row busy" data-vcrow="${i}" aria-label="${esc(dispTime(r.start))}から ${esc(r.organization)} の予約の内容を見る">${inner}${status}</button>`;
   }).join('');
+  state.vcRows = rows;
 
   const canBook = date >= state.rules.today && date <= state.rules.maxDate && vcFreeSlotCount(date) > 0;
   $('vc-book').classList.toggle('hidden', !canBook);
@@ -1911,7 +1943,8 @@ function bindEvents() {
   $('vc-next').onclick = () => changeVcMonth(1);
   $('vc-grid').onclick = e => { const b = e.target.closest('[data-vcdate]'); if (b && !b.disabled) selectVcDate(b.dataset.vcdate); };
   $('vc-book').onclick = bookFromVc;
-  $('vc-timeline').onclick = e => { const b = e.target.closest('[data-report]'); if (b) openReport(b.dataset.report); };
+  $('vc-timeline').onclick = e => { const b = e.target.closest('[data-vcrow]'); if (b) openVcDetail(state.vcRows[+b.dataset.vcrow]); };
+  $('vc-detail-close').onclick = () => $('vc-detail-overlay').classList.add('hidden');
   $('report-close').onclick = () => $('report-screen').classList.add('hidden');
   $('report-body').onclick = e => {
     const img = e.target.closest('[data-photo]') && e.target.closest('[data-photo]').querySelector('img');

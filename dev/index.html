@@ -348,7 +348,6 @@
   .photo-viewer img { max-width: 100%; max-height: 80vh; border-radius: 8px; }
   .tl-row.busy .tl-what { font-weight: 700; font-size: 1.1176rem; }
   .tl-row .tl-purpose { display: block; font-weight: 400; font-size: 0.9412rem; }
-  .tl-row .tl-who { display: block; font-weight: 400; font-size: 0.9412rem; color: var(--muted); }
   .tl-row.free { background: var(--theme-soft); color: var(--theme); }
 </style>
 </head>
@@ -1655,12 +1654,6 @@ function selectVcDate(date) {
 /**
  * 選んだ日の予約を時間順に並べ、あいだの空き時間も「空き」として表示する。
  */
-function whoLine(r) {
-  const a = r.applicantName || '', p = r.responsibleName || '';
-  if (!a && !p) return ''; // 手書き台帳から取り込んだ予約には名前がない
-  const text = a === p ? `申込者・責任者：${a}` : [a && `申込者：${a}`, p && `責任者：${p}`].filter(Boolean).join('／');
-  return `<span class="tl-who">${esc(text)}</span>`;
-}
 function openVcDetail(r) {
   const none = '（記録なし）';
   $('vc-detail-table').innerHTML = summaryRows([
@@ -1693,7 +1686,7 @@ function renderVcDay() {
   $('vc-timeline').innerHTML = rows.map((r, i) => {
     const inner = `
       <span class="tl-time">${esc(dispTime(r.start))}〜${esc(dispTime(r.end))}</span>
-      <span class="tl-what">${r.free ? '空き' : esc(r.organization)}${r.purpose ? `<span class="tl-purpose">${esc(r.purpose)}</span>` : ''}${r.free ? '' : whoLine(r)}</span>`;
+      <span class="tl-what">${r.free ? '空き' : esc(r.organization)}${r.purpose ? `<span class="tl-purpose">${esc(r.purpose)}</span>` : ''}</span>`;
     if (r.free) return `<div class="tl-row free">${inner}</div>`;
     // 予約を押すと詳しい内容を出す。予約IDが付いている（＝管理者）ときは、退出チェックの状態も出す
     const started = date < today || (date === today && r.start <= nowTime);

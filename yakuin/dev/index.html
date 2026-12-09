@@ -216,7 +216,7 @@ const TAB_DEFS = [
   { id: 'report', label: '連絡表', show: me => me.officer.reports },
   { id: 'docs', label: '議案書・議事録', show: () => true },
   { id: 'handover', label: '役員資料', show: () => true },
-  { id: 'schedule', label: '日程と行事', show: me => me.isAdmin },
+  { id: 'schedule', label: '年間計画', show: me => me.isAdmin },
   { id: 'roster', label: '役員名簿', show: me => me.isAdmin },
 ];
 function renderTabs() {
@@ -745,12 +745,14 @@ async function confirmDoc(mode, notify) {
   await openEditor(state.editor.meeting.id);
 }
 
-// ===== 日程と行事 =====
-/** 日程と行事。parts で、読み直すほうだけを選べる（行事だけ直したときに、重い日程まで読み直さないため） */
+// ===== 年間計画（まず月を選び、その月の役員会とその他の日程を直す） =====
+/** 年間計画を読む。parts で、読み直すほうだけを選べる（その他の日程だけ直したときに、重い役員会の日程まで読み直さないため） */
 async function loadSchedule(parts) {
   const want = parts || { meetings: true, events: true };
-  const term = state.scheduleTerm || state.me.term;
-  state.eventsMonth = state.eventsMonth || jstToday().slice(0, 7);
+  const term = state.scheduleTerm || termOfMonth(jstToday().slice(0, 7));
+  // 初めは今月。選んでいる月が期の外なら、その期の4月
+  if (!state.eventsMonth) state.eventsMonth = jstToday().slice(0, 7);
+  if (termOfMonth(state.eventsMonth) !== term) state.eventsMonth = `${term + TERM_OFFSET}-04`;
   const [s, ev] = await withLoading('読み込んでいます…', () => Promise.all([
     want.meetings ? api({ api: 'schedule', term }) : null,
     want.events ? api({ api: 'events', month: state.eventsMonth }) : null,
@@ -760,9 +762,14 @@ async function loadSchedule(parts) {
   render();
 }
 function setEvents(events) { state.events = { list: events.map(e => ({ id: e.id, date: e.date, time: e.time, name: e.name })) }; }
+/** 4月始まりの期（2026年4月〜2027年3月 = 第58期） */
+const TERM_OFFSET = 1968;
+function termOfMonth(ym) { const [y, m] = ym.split('-').map(Number); return (m >= 4 ? y : y - 1) - TERM_OFFSET; }
 function renderSchedule() {
   const s = state.schedule;
   if (!s) return '';
+  const month = state.eventsMonth;
+  const monthNum = Number(month.slice(5));
   const mt = state.editingMeeting;
   const resBadge = r => !r ? '' : `<span class="badge ${r.state === 'ok' ? 'ok' : 'no'}">${esc(r.text)}</span>`;
   const meetingForm = (title, saveLabel) => `<div class="item"><b>${title}</b>
@@ -772,31 +779,36 @@ function renderSchedule() {
       <label>場所<input type="text" value="${esc(mt.place)}" data-bind="mt.place"></label>
       ${mt.id && mt.kind === '定時' ? '<div class="hint">締め切りは開催日の4日前に自動で動きます</div>' : ''}
       <div class="row"><button class="btn primary" data-action="save-meeting">${saveLabel}</button><button class="btn plain" data-action="cancel-meeting">やめる</button></div></div>`;
+  const months = Array.from({ length: 12 }, (_, i) => addMonth(`${s.term + TERM_OFFSET}-04`, i));
+  const meetings = s.meetings.filter(m => m.date.slice(0, 7) === month);
   const ev = state.events;
   return `
+    <h1>第${s.term}期 年間計画</h1>
+    <div class="row" style="margin-bottom:6px"><button class="btn small plain" data-action="sched-term" data-term="${s.term - 1}">← 第${s.term - 1}期</button><button class="btn small plain" data-action="sched-term" data-term="${s.term + 1}">第${s.term + 1}期 →</button></div>
+    <label class="hint" for="plan-month">月を選ぶ</label>
+    <select id="plan-month" data-action="pick-plan-month" style="max-width:360px;margin-bottom:12px">${months.map(x => `<option value="${x}" ${x === month ? 'selected' : ''}>${esc(monthLabel(x))}</option>`).join('')}</select>
     <div class="cols even">
       <div>
-        <h1>第${s.term}期 役員会の日程</h1>
-        <p class="hint">第一日曜（4日以内なら翌週の日曜）で入れてあります。締め切りは4日前です。どれも直せます。</p>
-        <div class="row" style="margin-bottom:10px"><button class="btn small plain" data-action="sched-term" data-term="${s.term - 1}">← 第${s.term - 1}期</button><button class="btn small plain" data-action="sched-term" data-term="${s.term + 1}">第${s.term + 1}期 →</button></div>
-        ${s.meetings.map(m => mt && mt.id === m.id ? meetingForm(`${esc(m.name)}を直す`, '保存') : `<div class="list-row"><div class="grow"><div style="font-weight:700">${esc(m.dateLabel)} ${esc(hm(m.start))}〜${esc(hm(m.end))}${m.dateManual ? ' <span class="hint">（手で変更）</span>' : ''}</div>
+        <h2>${monthNum}月の役員会</h2>
+        <p class="hint">定時役員会は第一日曜（4日以内なら翌週の日曜）で入れてあります。締め切りは4日前です。日は変えられます。</p>
+        ${meetings.map(m => mt && mt.id === m.id ? meetingForm(`${esc(m.name)}を直す`, '保存') : `<div class="list-row"><div class="grow"><div style="font-weight:700">${esc(m.dateLabel)} ${esc(hm(m.start))}〜${esc(hm(m.end))}${m.dateManual ? ' <span class="hint">（手で変更）</span>' : ''}</div>
           <div class="hint">${esc(m.name)}${m.reportMonth ? `・${Number(m.reportMonth.slice(5))}月分・締め切り ${esc(m.deadlineLabel)}` : ''}　${esc(m.place)}</div>${resBadge(m.reservation)}</div>
           <button class="btn small plain" data-action="edit-meeting" data-id="${m.id}">日を変える</button>
-          ${m.kind === '臨時' ? `<button class="btn small danger" data-action="delete-meeting" data-id="${m.id}">消す</button>` : ''}</div>`).join('')}
+          ${m.kind === '臨時' ? `<button class="btn small danger" data-action="delete-meeting" data-id="${m.id}">消す</button>` : ''}</div>`).join('') || '<div class="hint" style="margin-bottom:8px">この月の役員会はありません。</div>'}
         ${mt && !mt.id ? meetingForm('臨時役員会を足す', '足す') : `<button class="btn add" data-action="add-meeting">＋ 臨時役員会を足す</button>`}
         ${s.hasReservations ? '' : '<p class="hint">予約システムのスプレッドシートが設定されていないため、予約の有無は出ていません。</p>'}
       </div>
       <div>
-        <h1>${monthLabel(state.eventsMonth)}の行事</h1>
-        <p class="hint">役員みんなが出る行事を入れます。連絡表で「出た／欠席」を付けられるようになります。</p>
-        <div class="row" style="margin-bottom:10px"><button class="btn small plain" data-action="ev-month" data-n="-1">← 前の月</button><button class="btn small plain" data-action="ev-month" data-n="1">次の月 →</button>
-          <button class="btn small" data-action="copy-events">前の月から写す</button></div>
+        <h2>${monthNum}月のその他の日程</h2>
+        <p class="hint">パトロールや体操など、役員会のほかの日程を入れます。連絡表で「出た／欠席」を付けられるようになります。</p>
         <div class="card stack">
-          ${ev && ev.list.length ? ev.list.map((e, i) => `<div class="row"><input type="date" style="width:160px" value="${esc(e.date)}" data-bind="ev.list.${i}.date" aria-label="日付">
-            <input type="text" class="grow" style="min-width:140px" value="${esc(e.name)}" data-bind="ev.list.${i}.name" aria-label="行事" placeholder="例：見守りパトロール">
-            <button class="btn small plain" data-action="remove" data-list="ev.list" data-i="${i}">消す</button></div>`).join('') : '<div class="hint">まだ行事がありません。</div>'}
-          <button class="btn add" data-action="add" data-list="ev.list">＋ 行事を足す</button>
-          <button class="btn primary" data-action="save-events">行事を保存</button>
+          ${ev && ev.list.length ? ev.list.map((e, i) => `<div class="row" style="padding-bottom:10px;border-bottom:1px solid var(--rule)">
+            <input type="text" style="flex:1 1 100%" value="${esc(e.name)}" data-bind="ev.list.${i}.name" aria-label="日程の名前" placeholder="例：見守りパトロール">
+            <input type="date" style="width:170px" value="${esc(e.date)}" data-bind="ev.list.${i}.date" aria-label="日付">
+            <button class="btn small plain" data-action="remove" data-list="ev.list" data-i="${i}">消す</button></div>`).join('') : '<div class="hint">まだ日程がありません。</div>'}
+          <button class="btn add" data-action="add" data-list="ev.list">＋ 日程を足す</button>
+          <div class="row"><button class="btn primary" data-action="save-events">${monthNum}月のその他の日程を保存</button>
+            <button class="btn small plain" data-action="copy-events">前の月から写す</button></div>
         </div>
       </div>
     </div>`;
@@ -864,6 +876,7 @@ document.addEventListener('change', ev => {
   const el = ev.target;
   if (el.id === 'file-input') { uploadFiles(el.files); el.value = ''; return; }
   if (el.dataset.action === 'pick-meeting') loadReport(el.value);
+  if (el.dataset.action === 'pick-plan-month') { state.eventsMonth = el.value; state.editingMeeting = null; loadSchedule({ events: true }); return; }
   if (el.dataset.action === 'pick-docs') { state.docsMeeting = el.value; if (state.me.isAdmin) loadStatus(el.value); else render(); }
   if (el.dataset.bind) el.dispatchEvent(new Event('input', { bubbles: true }));
   if (el.dataset.bind === 'of.post') render();
@@ -917,9 +930,15 @@ document.addEventListener('click', async ev => {
     case 'close-preview': state.preview = null; return render();
     case 'reset-auto': state.editor.edit[d.key] = state.editor.defaults[d.key]; return render();
     case 'confirm': return confirmDoc(d.mode, !el.textContent.includes('知らせない'));
-    case 'sched-term': state.scheduleTerm = Number(d.term); state.editingMeeting = null; return loadSchedule({ meetings: true });
+    case 'sched-term': {
+      // 期を変えたら、同じ月（例：12月）を開く
+      const t = Number(d.term), mm = Number(state.eventsMonth.slice(5));
+      state.scheduleTerm = t; state.editingMeeting = null;
+      state.eventsMonth = `${mm >= 4 ? t + TERM_OFFSET : t + TERM_OFFSET + 1}-${String(mm).padStart(2, '0')}`;
+      return loadSchedule();
+    }
     case 'edit-meeting': { const m = state.schedule.meetings.find(x2 => x2.id === d.id); state.editingMeeting = { id: m.id, kind: m.kind, date: m.date, start: m.start, end: m.end, place: m.place }; return render(); }
-    case 'add-meeting': state.editingMeeting = { id: '', date: '', start: '09:00', end: '12:00', place: '自治会館' }; return render();
+    case 'add-meeting': state.editingMeeting = { id: '', date: state.eventsMonth + '-01', start: '09:00', end: '12:00', place: '自治会館' }; return render();
     case 'cancel-meeting': state.editingMeeting = null; return render();
     case 'save-meeting': {
       const r = await withLoading('保存しています…', () => api({ api: 'saveMeeting', meeting: state.editingMeeting }));
@@ -930,7 +949,6 @@ document.addEventListener('click', async ev => {
       const r = await withLoading('消しています…', () => api({ api: 'deleteMeeting', id: d.id }));
       if (r) { toast(r.message); await loadSchedule({ meetings: true }); } return;
     }
-    case 'ev-month': state.eventsMonth = addMonth(state.eventsMonth, Number(d.n)); return loadSchedule({ events: true });
     case 'copy-events': {
       const r = await withLoading('写しています…', () => api({ api: 'copyEvents', month: state.eventsMonth }));
       if (r) { toast(r.message); setEvents(r.events); render(); } return;

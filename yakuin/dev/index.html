@@ -89,6 +89,8 @@
   .counts div { background: var(--card); border-radius: 10px; padding: 10px; text-align: center; }
   .counts b { display: block; font-size: 1.5rem; }
   .list-row { background: var(--card); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  /* 左の説明は 240px より狭くしない（狭い画面では、印やボタンを次の行に回す） */
+  .list-row > .grow { flex: 1 1 240px; }
   .pre { white-space: pre-wrap; }
   .mark { color: var(--theme); font-weight: 700; }
   .file { display: flex; align-items: center; gap: 8px; border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; }
@@ -715,7 +717,7 @@ function renderRoster() {
       ${s.term !== s.currentTerm ? `<button class="btn small primary" data-action="switch-term">この名簿に切り替える</button>` : ''}</div>
     ${s.officers.map(o => of && of.id === o.id ? form() : `<div class="list-row"><div class="grow"><div style="font-weight:700">${esc(o.label)}　<span class="sub">${esc(o.name)}</span></div>
         <div class="hint">${esc(o.access)}・${o.reports ? '連絡表を出す' : '連絡表は出さない'}${o.extras.length ? '・' + esc(o.extras.join('・')) + 'の欄' : ''}</div>
-        ${state.codes[o.id] || o.linkCode ? `<div class="row" style="margin-top:6px"><span class="code">${esc(state.codes[o.id] || o.linkCode)}</span><span class="hint">登録番号（${esc(dateLabel(o.linkCodeExpires))}まで・1回だけ）<br>本人に伝え、役員報告の画面で入れてもらいます</span></div>` : ''}</div>
+        ${state.codes[o.id] || o.linkCode ? `<div style="margin-top:6px"><span class="code">${esc(state.codes[o.id] || o.linkCode)}</span><div class="hint">登録番号（${esc(dateLabel(o.linkCodeExpires))}まで・1回だけ）<br>本人に伝え、役員報告の画面で入れてもらいます</div></div>` : ''}</div>
         <span class="badge ${o.linked ? 'ok' : 'no'}">${o.linked ? 'LINE OK' : 'LINE まだ'}</span>
         <div class="row"><button class="btn small plain" data-action="edit-officer" data-id="${o.id}">直す</button>
         <button class="btn small" data-action="issue-code" data-id="${o.id}">${o.linked ? '番号を出し直す' : '登録番号を出す'}</button>

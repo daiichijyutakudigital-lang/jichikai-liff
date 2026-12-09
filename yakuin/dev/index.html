@@ -115,6 +115,12 @@
   #viewer .pages { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 10px; }
   #viewer .pages canvas, #viewer .pages img { display: block; margin: 0 auto 10px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
   #viewer .pages .msg { color: #fff; text-align: center; padding: 40px 10px; }
+  /* 役員資料のフォルダ（＋で開く） */
+  .folder { margin-bottom: 8px; }
+  .folder-head { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; font: inherit; font-weight: 700; color: inherit; min-height: 52px; cursor: pointer; }
+  .folder-head[aria-expanded="true"] { border-color: var(--theme); }
+  .folder-sign { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: var(--theme-soft); color: var(--theme-dark); font-size: 1.2rem; flex: none; }
+  .folder-body { padding: 8px 0 0 16px; border-left: 3px solid var(--theme-soft); margin: 6px 0 0 14px; }
   #loading { position: fixed; inset: 0; background: rgba(255,255,255,0.7); display: flex; align-items: center; justify-content: center; z-index: 50; font-weight: 700; }
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1F2328; color: #fff; padding: 12px 18px; border-radius: 10px; z-index: 60; max-width: 90vw; white-space: pre-wrap; }
   #fatal { background: var(--warn-soft); color: var(--warn); padding: 16px; border-radius: 10px; white-space: pre-wrap; font-weight: 700; }
@@ -209,7 +215,7 @@ const TAB_DEFS = [
   { id: 'report', label: '連絡表', show: me => me.officer.reports },
   { id: 'status', label: '提出状況', show: me => me.isAdmin },
   { id: 'docs', label: '議案書・議事録', show: () => true },
-  { id: 'handover', label: '引き継ぎ資料', show: () => true },
+  { id: 'handover', label: '役員資料', show: () => true },
   { id: 'schedule', label: '日程と行事', show: me => me.isAdmin },
   { id: 'roster', label: '役員名簿', show: me => me.isAdmin },
 ];
@@ -572,23 +578,51 @@ function renderDocs() {
   return `<h1>議案書・議事録</h1><p class="sub">確定したものを PDF と Word で見られます。</p>${rows || '<div class="card">まだありません。</div>'}`;
 }
 
-// ===== 引き継ぎ資料（見るだけ） =====
+// ===== 役員資料（見るだけ） =====
 async function loadHandover() {
   if (!state.handover) {
-    const r = await withLoading('引き継ぎ資料を読み込んでいます…', () => api({ api: 'handover' }));
+    const r = await withLoading('役員資料を読み込んでいます…', () => api({ api: 'handover' }));
     if (r) state.handover = r;
   }
   render();
 }
+/** フォルダごとの一覧（"20.役員業務引き継ぎ / 会計担当"）を、フォルダの木にする */
+function handoverTree(groups) {
+  const root = { path: '', name: '', files: [], children: [] };
+  groups.forEach(g => {
+    let node = root;
+    (g.path ? g.path.split(' / ') : []).forEach(name => {
+      const path = node.path ? `${node.path} / ${name}` : name;
+      let child = node.children.find(c => c.path === path);
+      if (!child) { child = { path, name, files: [], children: [] }; node.children.push(child); }
+      node = child;
+    });
+    node.files = node.files.concat(g.files);
+  });
+  const count = n => n.files.length + n.children.reduce((a, c) => a + count(c), 0);
+  const walk = n => { n.count = count(n); n.children.forEach(walk); };
+  walk(root);
+  return root;
+}
 function renderHandover() {
   const s = state.handover;
   if (!s) return '';
+  const open = state.handoverOpen || (state.handoverOpen = {});
   const fileName = n => n.replace(/\.(docx?|xlsx?|pptx?|pdf)$/i, '');
-  const groups = s.groups.map(g => `<h2 style="margin:20px 0 8px">${esc(g.path || '（フォルダの直下）')}</h2>
-    ${g.files.map(f => `<div class="list-row"><div class="grow"><div style="font-weight:700">${esc(fileName(f.name))}</div>
+  const fileRow = f => `<div class="list-row"><div class="grow"><div style="font-weight:700">${esc(fileName(f.name))}</div>
       <div class="hint">更新：${esc(f.updated.replace(/-/g, '/'))}</div></div>
-      <button class="btn small" data-action="open-handover" data-id="${esc(f.id)}">開く</button></div>`).join('')}`).join('');
-  return `<h1>引き継ぎ資料</h1><p class="sub">見るだけです（PDF で開きます。ここからは直せません）。初めて開く資料は、PDF を作るので少し時間がかかります。</p>${groups || '<div class="card">まだありません。</div>'}`;
+      <button class="btn small" data-action="open-handover" data-id="${esc(f.id)}">開く</button></div>`;
+  // フォルダは初めは閉じておき、「＋」で開く
+  const folder = n => {
+    const isOpen = !!open[n.path];
+    return `<div class="folder">
+      <button class="folder-head" data-action="toggle-folder" data-path="${esc(n.path)}" aria-expanded="${isOpen}">
+        <span class="folder-sign" aria-hidden="true">${isOpen ? '－' : '＋'}</span><span class="grow">${esc(n.name)}</span><span class="hint">${n.count}件</span></button>
+      ${isOpen ? `<div class="folder-body">${n.children.map(folder).join('')}${n.files.map(fileRow).join('')}</div>` : ''}</div>`;
+  };
+  const tree = handoverTree(s.groups);
+  const body = tree.children.map(folder).join('') + tree.files.map(fileRow).join('');
+  return `<h1>役員資料</h1><p class="sub">見るだけです（PDF で開きます。ここからは直せません）。フォルダの「＋」を押すと中が開きます。初めて開く資料は、PDF を作るので少し時間がかかります。</p>${body || '<div class="card">まだありません。</div>'}`;
 }
 
 async function openEditor(meetingId) {
@@ -856,6 +890,7 @@ document.addEventListener('click', async ev => {
       if (z !== viewer.zoom) { viewer.zoom = z; if (viewer.pdf) return renderPdfPages(); const img = $('viewer-pages').querySelector('img'); if (img) img.style.maxWidth = (100 * z) + '%'; }
       return;
     }
+    case 'toggle-folder': { const o = state.handoverOpen || (state.handoverOpen = {}); o[d.path] = !o[d.path]; return render(); }
     case 'open-handover': return openFile(d.id, 'handoverFile', '資料を開いています…');
     case 'remind': {
       if (!confirm('まだ出していない人に、LINE で知らせます。よろしいですか？')) return;

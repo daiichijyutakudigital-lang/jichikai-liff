@@ -108,6 +108,13 @@
   .doc .box .h { background: #F0F0F0; padding: 4px 8px; font-weight: 700; }
   .doc .box .b { padding: 6px 8px; white-space: pre-wrap; }
 
+  /* PDF・写真を画面の中で見る（LINE の中のブラウザは新しいタブを開けないことがあるため） */
+  #viewer { position: fixed; inset: 0; background: #3A414C; z-index: 40; display: flex; flex-direction: column; }
+  #viewer header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--card); padding-top: max(8px, env(safe-area-inset-top)); }
+  #viewer header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #viewer .pages { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 10px; }
+  #viewer .pages canvas, #viewer .pages img { display: block; margin: 0 auto 10px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+  #viewer .pages .msg { color: #fff; text-align: center; padding: 40px 10px; }
   #loading { position: fixed; inset: 0; background: rgba(255,255,255,0.7); display: flex; align-items: center; justify-content: center; z-index: 50; font-weight: 700; }
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1F2328; color: #fff; padding: 12px 18px; border-radius: 10px; z-index: 60; max-width: 90vw; white-space: pre-wrap; }
   #fatal { background: var(--warn-soft); color: var(--warn); padding: 16px; border-radius: 10px; white-space: pre-wrap; font-weight: 700; }
@@ -126,6 +133,13 @@
 </main>
 <div id="loading"><span id="loading-text">読み込み中…</span></div>
 <div id="toast" class="hidden" role="status"></div>
+<div id="viewer" class="hidden" role="dialog" aria-modal="true" aria-labelledby="viewer-title">
+  <header><b id="viewer-title"></b>
+    <button class="btn small plain" data-action="viewer-zoom" data-n="-1" aria-label="小さく">－</button>
+    <button class="btn small plain" data-action="viewer-zoom" data-n="1" aria-label="大きく">＋</button>
+    <button class="btn small primary" data-action="viewer-close">閉じる</button></header>
+  <div class="pages" id="viewer-pages"></div>
+</div>
 
 <script>
 const ENVIRONMENTS = {
@@ -446,12 +460,74 @@ async function openFile(fileId, apiName, loadingText) {
   const r = await withLoading(loadingText || 'ファイルを開いています…', () => api({ api: apiName || 'file', fileId }));
   if (!r) return;
   const bytes = Uint8Array.from(atob(r.data), c => c.charCodeAt(0));
+  // PDF と写真は画面の中で見せる（LINE の中のブラウザは、新しいタブで開くのを止めることがある）
+  if (r.mime === 'application/pdf' || /^image\//.test(r.mime)) return showViewer(r.name, r.mime, bytes);
   const url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
   const a = document.createElement('a');
   a.href = url; a.target = '_blank'; a.rel = 'noopener';
   if (!/^(application\/pdf|image\/)/.test(r.mime)) a.download = r.name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// ===== PDF・写真を見る =====
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+const viewer = { name: '', mime: '', bytes: null, zoom: 1, pdf: null };
+function loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = PDFJS + 'build/pdf.min.js';
+    sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'build/pdf.worker.min.js'; resolve(window.pdfjsLib); };
+    sc.onerror = () => reject(new Error('PDF を表示する部品を読み込めませんでした。\n電波の良いところで、もう一度お試しください。'));
+    document.head.appendChild(sc);
+  });
+}
+async function showViewer(name, mime, bytes) {
+  Object.assign(viewer, { name, mime, bytes, zoom: 1, pdf: null });
+  $('viewer-title').textContent = name.replace(/\.[^.]+$/, '');
+  $('viewer').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  if (/^image\//.test(mime)) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    $('viewer-pages').innerHTML = `<img src="${url}" alt="${esc(name)}" style="max-width:100%">`;
+    return;
+  }
+  $('viewer-pages').innerHTML = '<div class="msg">読み込んでいます…</div>';
+  try {
+    const lib = await loadPdfJs();
+    viewer.pdf = await lib.getDocument({ data: bytes, cMapUrl: PDFJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PDFJS + 'standard_fonts/' }).promise;
+    await renderPdfPages();
+  } catch (e) {
+    $('viewer-pages').innerHTML = `<div class="msg">${esc(e.message || 'PDF を表示できませんでした。')}</div>`;
+  }
+}
+/** すべてのページを、画面の幅（×倍率）に合わせて描く */
+async function renderPdfPages() {
+  const box = $('viewer-pages'), pdf = viewer.pdf;
+  if (!pdf) return;
+  box.innerHTML = '';
+  const width = (box.clientWidth || 360) - 20;
+  const ratio = window.devicePixelRatio || 1;
+  for (let i = 1; i <= pdf.numPages; i++) {
+    if (viewer.pdf !== pdf) return;  // 途中で閉じた・別の資料を開いた
+    const page = await pdf.getPage(i);
+    const base = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: width / base.width * viewer.zoom });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(vp.width * ratio); canvas.height = Math.floor(vp.height * ratio);
+    canvas.style.width = Math.floor(vp.width) + 'px'; canvas.style.height = Math.floor(vp.height) + 'px';
+    canvas.setAttribute('aria-label', `${i}ページ目`);
+    box.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    if (ctx) await page.render({ canvasContext: ctx, viewport: vp, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null }).promise;
+  }
+}
+function closeViewer() {
+  viewer.pdf = null; viewer.bytes = null;
+  $('viewer').classList.add('hidden');
+  $('viewer-pages').innerHTML = '';
+  document.body.style.overflow = '';
 }
 
 // ===== 提出状況 =====
@@ -774,6 +850,12 @@ document.addEventListener('click', async ev => {
     case 'save-report': return saveReport(false);
     case 'submit-report': return saveReport(true);
     case 'open-file': return openFile(d.id);
+    case 'viewer-close': return closeViewer();
+    case 'viewer-zoom': {
+      const z = Math.min(3, Math.max(1, viewer.zoom + Number(d.n) * 0.5));
+      if (z !== viewer.zoom) { viewer.zoom = z; if (viewer.pdf) return renderPdfPages(); const img = $('viewer-pages').querySelector('img'); if (img) img.style.maxWidth = (100 * z) + '%'; }
+      return;
+    }
     case 'open-handover': return openFile(d.id, 'handoverFile', '資料を開いています…');
     case 'remind': {
       if (!confirm('まだ出していない人に、LINE で知らせます。よろしいですか？')) return;

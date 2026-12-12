@@ -218,6 +218,7 @@ const TAB_DEFS = [
   { id: 'handover', label: '役員資料', show: () => true },
   { id: 'schedule', label: '年間計画', show: me => me.isAdmin },
   { id: 'roster', label: '役員名簿', show: me => me.isAdmin },
+  { id: 'members', label: '会員名簿', show: me => me.canMembers },
 ];
 function renderTabs() {
   const tabs = TAB_DEFS.filter(t => t.show(state.me));
@@ -228,12 +229,12 @@ async function switchTab(tab) {
   state.tab = tab;
   state.editor = null; state.preview = null;
   renderTabs();
-  const loaders = { report: loadReport, docs: loadDocs, handover: loadHandover, schedule: loadSchedule, roster: loadRoster };
+  const loaders = { report: loadReport, docs: loadDocs, handover: loadHandover, schedule: loadSchedule, roster: loadRoster, members: loadMembers };
   await loaders[tab]();
   window.scrollTo(0, 0);
 }
 function render() {
-  const fn = { report: renderReport, docs: renderDocs, handover: renderHandover, schedule: renderSchedule, roster: renderRoster }[state.tab];
+  const fn = { report: renderReport, docs: renderDocs, handover: renderHandover, schedule: renderSchedule, roster: renderRoster, members: renderMembers }[state.tab];
   $('view').innerHTML = state.preview ? renderPreview() : state.editor ? renderEditor() : fn();
 }
 
@@ -416,6 +417,7 @@ function bindRoot() {
   if (state.tab === 'report') return rep();
   if (state.tab === 'schedule') return { ev: state.events, mt: state.editingMeeting };
   if (state.tab === 'roster') return { of: state.editingOfficer };
+  if (state.tab === 'members') return state.mem;
   return null;
 }
 function listRoot(pathText) { return pathText.startsWith('ed.') || pathText.startsWith('ev.') ? bindRoot() : rep(); }
@@ -854,11 +856,458 @@ function renderRoster() {
         <div class="hint">${esc(o.access)}・${o.reports ? '連絡表を出す' : '連絡表は出さない'}${o.extras.length ? '・' + esc(o.extras.join('・')) + 'の欄' : ''}</div>
         ${state.codes[o.id] || o.linkCode ? `<div style="margin-top:6px"><span class="code">${esc(state.codes[o.id] || o.linkCode)}</span><div class="hint">登録番号（${esc(dateLabel(o.linkCodeExpires))}まで・1回だけ）<br>本人に伝え、役員報告の画面で入れてもらいます</div></div>` : ''}</div>
         <span class="badge ${o.linked ? 'ok' : 'no'}">${o.linked ? 'LINE OK' : 'LINE まだ'}</span>
+        ${s.canMembers && o.members ? '<span class="badge ok">会員名簿</span>' : ''}
         <div class="row"><button class="btn small plain" data-action="edit-officer" data-id="${o.id}">直す</button>
+        ${s.canMembers ? `<button class="btn small plain" data-action="member-access" data-id="${o.id}" data-on="${o.members ? '' : '1'}">${o.members ? '会員名簿の印を外す' : '会員名簿を扱えるようにする'}</button>` : ''}
         <button class="btn small" data-action="issue-code" data-id="${o.id}">${o.linked ? '番号を出し直す' : '登録番号を出す'}</button>
         ${o.linked ? `<button class="btn small plain" data-action="unlink" data-id="${o.id}">LINE を外す</button>` : ''}</div></div>`).join('')}
     ${of && !of.id ? form() : '<button class="btn add" data-action="add-officer">＋ 役員を足す</button>'}`;
 }
+
+// ===== 会員名簿（会長・総務担当・システム担当だけ） =====
+// 名簿の中身はこの画面の中だけに置き、スマホには残さない。15分さわらなければ閉じる。
+const MEM_IDLE_MS = 15 * 60 * 1000;
+const MEM_REASONS = ['死去', '転出（世帯ごと引っ越し）', '世帯から離れた（結婚・就職など）', '本人の希望で退会', '一時転出', 'その他'];
+const MEM_CLASS_COUNTS = { 1: 6, 2: 5, 3: 5, 4: 3, 5: 5, 6: 4, 7: 4 };
+const MEM_CONSENT = 'この会員登録届（兼 入会申込書）は、第一住宅自治会会則及び個人情報取扱法に従い、会費の請求・管理・その他文書の送付、自治会員名簿及び地図の作成、入学祝・敬老祝等の対象者の把握、災害時における要支援者の支援活動に利用し、適正に管理・保管します。なお、第一住宅自治会会則及び個人情報取扱法に規定する場合を除き、本人の同意を得ずに第三者への提供は行いません。';
+function memEmpty() {
+  return { view: 'search', q: { ku: '', han: '', name: '', banchi: '', status: '在籍' }, results: null, hh: null, form: null, warnings: null,
+    apps: null, app: null, stats: null, cele: { year: String(Number(jstToday().slice(0, 4)) + (jstToday().slice(5, 7) >= '04' ? 1 : 0)), kind: 'keiro', result: null }, logs: null, locked: false };
+}
+state.mem = memEmpty();
+let memLastActive = Date.now(), memIdleTimer = null;
+// 見張りのタイマーは、会員名簿のタブを開いているときだけ動かす
+function memTouch() {
+  memLastActive = Date.now();
+  if (state.tab === 'members' && !memIdleTimer) memIdleTimer = setTimeout(memIdleCheck, MEM_IDLE_MS);
+}
+function memIdleCheck() {
+  memIdleTimer = null;
+  if (state.tab !== 'members' || state.mem.locked) return;
+  const left = MEM_IDLE_MS - (Date.now() - memLastActive);
+  if (left > 0) { memIdleTimer = setTimeout(memIdleCheck, left); return; }
+  state.mem = { ...memEmpty(), locked: true };  // 読んだ名簿は捨てる
+  render();
+}
+async function loadMembers() {
+  if (state.mem.locked) state.mem = memEmpty();
+  memTouch();
+  if (state.mem.apps === null) {
+    const r = await withLoading('読み込んでいます…', () => api({ api: 'memberApps' }));
+    if (r) state.mem.apps = r;
+  }
+  render();
+}
+const memPerson = () => ({ name: '', kana: '', rel: '', birth: '', sex: '', support: '' });
+const memEm = () => ({ name: '', kana: '', postal: '', addr: '', phone: '', rel: '' });
+const memAge = a => (a === '' || a === undefined ? '' : `${a}歳`);
+const memBadge = s => `<span class="badge ${s === '在籍' ? 'ok' : s === '一時転出' ? 'no' : 'gray'}">${esc(s)}</span>`;
+function memNav() {
+  const v = state.mem.view, n = state.mem.apps ? state.mem.apps.pending.length : 0;
+  const b = (id, label) => `<button class="btn small ${v === id ? 'primary' : 'plain'}" data-action="m-go" data-v="${id}">${label}</button>`;
+  return `<div class="row" style="margin-bottom:12px">${b('search', '検索')}${b('apps', `届いた申請${n ? `（${n}）` : ''}`)}${b('stats', '集計')}${b('log', '操作の記録')}
+    <button class="btn small" data-action="m-add" data-mode="household">＋ 新しく登録</button></div>`;
+}
+function renderMembers() {
+  const m = state.mem;
+  if (m.locked) return `<div class="card stack" style="max-width:520px"><h1>会員名簿を閉じました</h1>
+    <p class="sub">15分操作がなかったので、名簿の表示を消しました。</p><button class="btn primary" data-action="m-reopen">開き直す</button></div>`;
+  const views = { search: memSearchView, household: memHouseholdView, editMember: memEditMemberView, editHousehold: memEditHouseholdView, add: memAddView,
+    leave: memLeaveView, head: memHeadView, move: memMoveView, relocate: memRelocateView, del: memDeleteView, apps: memAppsView, app: memAppView, stats: memStatsView, log: memLogView };
+  return memNav() + (m.warnings ? memWarningsView() : '') + views[m.view]();
+}
+function memWarningsView() {
+  return `<div class="card stack" style="border:2px solid var(--warn)"><b class="warn">確かめてください</b>
+    ${state.mem.warnings.map(w => `<div>${esc(w)}</div>`).join('')}
+    <div class="row"><button class="btn plain" data-action="m-warn-cancel">やめる</button><button class="btn danger" data-action="m-warn-force">確かめた。このまま進める</button></div></div>`;
+}
+
+// --- 検索 ---
+function memSearchView() {
+  const q = state.mem.q, r = state.mem.results;
+  const hans = q.ku ? Array.from({ length: MEM_CLASS_COUNTS[q.ku] }, (_, i) => String(i + 1)) : [];
+  return `<h1>会員名簿</h1><p class="sub">区・班、名前、番地で探せます。組み合わせても探せます。</p>
+    <div class="card stack">
+      <div class="row"><label class="grow">区<select id="m-ku" data-bind="q.ku" data-action="m-ku"><option value="">すべて</option>${Object.keys(MEM_CLASS_COUNTS).map(k => `<option value="${k}" ${q.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
+        <label class="grow">班<select id="m-han" data-bind="q.han" ${q.ku ? '' : 'disabled'}><option value="">すべて</option>${hans.map(h => `<option value="${h}" ${q.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
+      <label>名前（漢字・フリガナ・ひらがな、一部でも可）<input id="m-name" type="text" value="${esc(q.name)}" data-bind="q.name" placeholder="例：やまだ、山田" autocomplete="off"></label>
+      <label>番地<input id="m-banchi" type="text" value="${esc(q.banchi)}" data-bind="q.banchi" placeholder="例：1411、1411-12" inputmode="numeric" autocomplete="off"></label>
+      <div class="seg" style="grid-template-columns:repeat(3,1fr)">${['在籍', '一時転出', '退会'].map(s => `<button aria-pressed="${q.status === s}" data-action="m-status" data-v="${s}">${s}</button>`).join('')}</div>
+      <button class="btn primary" data-action="m-search">探す</button>
+    </div>
+    ${r ? `<p class="hint">${r.total}世帯${r.total > r.limit ? `（多いので、はじめの${r.limit}世帯だけ出しています。条件を足してください）` : ''}</p>
+      ${r.households.map(h => `<button class="list-row" style="width:100%;text-align:left;border:1px solid var(--rule);font:inherit;color:inherit" data-action="m-open" data-id="${h.id}">
+        <div class="grow"><div><b style="font-variant-numeric:tabular-nums">${esc(h.addr)}</b>　<span class="hint">${esc(h.ku)}区${esc(h.han)}班</span></div>
+        <div class="sub">${h.members.map(x2 => `${x2.hit && q.name ? `<b>${esc(x2.name)}</b>` : esc(x2.name)}${x2.age !== '' ? `（${x2.age}）` : ''}`).join('、')}</div></div>${memBadge(h.status)}</button>`).join('')
+        || '<div class="card">見つかりませんでした。条件を減らすか、名前をひらがなで探してください。</div>'}` : ''}`;
+}
+async function memSearch() {
+  const r = await withLoading('探しています…', () => api({ api: 'memberSearch', ...state.mem.q }));
+  if (r) { state.mem.results = r; render(); }
+}
+
+// --- 世帯を見る ---
+async function memOpen(id) {
+  const r = await withLoading('世帯を開いています…', () => api({ api: 'memberHousehold', id }));
+  if (r) { state.mem.hh = r; state.mem.view = 'household'; state.mem.form = null; state.mem.warnings = null; render(); window.scrollTo(0, 0); }
+}
+function memHouseholdView() {
+  const { household: h, members } = state.mem.hh;
+  const em = h.emergency.filter(e => e.name || e.phone);
+  return `<button class="btn small plain" data-action="m-go" data-v="search">← 検索に戻る</button>
+    <div class="row" style="margin:8px 0"><h1 class="grow">${esc(h.addr)}　${esc(h.head)}さんの世帯</h1>${memBadge(h.status)}</div>
+    <div class="cols even"><div class="card stack">
+      <table class="grid"><tr><th style="width:8em">世帯ID</th><td>${esc(h.id)}</td></tr><tr><th>区・班</th><td>${esc(h.ku)}区${esc(h.han)}班</td></tr>
+        <tr><th>電話番号</th><td>${esc(h.phone)}</td></tr><tr><th>ゆうちょ名義人</th><td>${esc(h.holder)}${h.holderRel ? `（${esc(h.holderRel)}）` : ''}</td></tr>
+        <tr><th>緊急連絡先</th><td>${em.length ? em.map(e => `${esc(e.name)}${e.kana ? `（${esc(e.kana)}）` : ''} ${esc(e.rel)}<br>${esc(e.phone)}${e.postal || e.addr ? `<br>〒${esc(e.postal)} ${esc(e.addr)}` : ''}`).join('<hr style="border:0;border-top:1px solid var(--rule)">') : '<span class="hint">なし</span>'}</td></tr>
+        <tr><th>特記事項</th><td class="pre">${esc(h.note) || '<span class="hint">なし</span>'}</td></tr><tr><th>世帯人数</th><td>${h.count}人（自動）</td></tr>
+        <tr><th>届出</th><td>${esc(h.filedOn)} ${esc(h.filer)}</td></tr></table>
+      <div class="row"><button class="btn small plain" data-action="m-edit-household">世帯の情報を直す</button></div>
+      <h2 style="margin-top:8px">異動</h2>
+      <div class="row"><button class="btn small" data-action="m-head">世帯主を替える</button><button class="btn small" data-action="m-relocate">団地の中で住み替え</button>
+        <button class="btn small danger" data-action="m-leave-all">世帯ごと退会・転出</button></div>
+    </div>
+    <div class="card stack"><h2>世帯員</h2>
+      ${members.map(x2 => `<div class="item" style="${x2.status === '退会' ? 'opacity:0.65' : ''}"><div class="row"><b class="grow">${esc(x2.name)}　<span class="hint">${esc(x2.rel)}</span></b>${memBadge(x2.status)}</div>
+        <div class="hint">${esc(x2.kana)}</div>
+        <div style="font-variant-numeric:tabular-nums">${x2.birth ? `${esc(x2.birth.replace(/-/g, '/'))}生（${memAge(x2.age)}）` : '生年月日なし'}・${esc(x2.sex || '性別なし')}・支援 ${esc(x2.support || '空欄')}</div>
+        <div class="hint">入会日 ${esc(x2.joined || '不明')}${x2.reason ? `　${esc(x2.left)} ${esc(x2.reason)}` : ''}${x2.note ? `　備考：${esc(x2.note)}` : ''}</div>
+        <div class="row"><button class="btn small plain" data-action="m-edit-member" data-id="${x2.id}">直す</button>
+          ${x2.status === '在籍' ? `<button class="btn small plain" data-action="m-leave" data-id="${x2.id}">退会の手続き</button><button class="btn small plain" data-action="m-move" data-id="${x2.id}">別の世帯へ移す</button>` : ''}
+          ${x2.status === '一時転出' ? `<button class="btn small" data-action="m-return" data-id="${x2.id}">一時転出から戻る</button>` : ''}
+          <button class="btn small plain" data-action="m-del" data-id="${x2.id}">誤登録として消す</button></div></div>`).join('')}
+      <button class="btn add" data-action="m-add" data-mode="member">＋ この世帯に会員を足す</button>
+    </div></div>`;
+}
+
+// --- 直す ---
+function memPersonFields(path, { rel = true } = {}) {
+  const p = getPath(state.mem, path) || {};
+  return `<div class="row"><label class="grow">漢字氏名<input type="text" value="${esc(p.name)}" data-bind="${path}.name" placeholder="名字のあとに空白"></label>
+      ${rel ? `<label style="width:9em">続柄<input type="text" value="${esc(p.rel)}" data-bind="${path}.rel" placeholder="例：妻"></label>` : ''}</div>
+    <label>フリガナ<input type="text" value="${esc(p.kana)}" data-bind="${path}.kana"></label>
+    <div class="row"><label class="grow">生年月日<input type="date" value="${esc(p.birth)}" data-bind="${path}.birth"></label>
+      <label style="width:7em">性別<select data-bind="${path}.sex"><option value=""></option>${['男', '女'].map(s => `<option ${p.sex === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
+    <label>災害時の支援<select data-bind="${path}.support"><option value=""></option><option value="不要" ${p.support === '不要' ? 'selected' : ''}>支援は不要</option><option value="必要" ${p.support === '必要' ? 'selected' : ''}>支援が必要</option></select></label>`;
+}
+function memEmFields(i) {
+  const e = state.mem.form.emergency[i];
+  return `<div class="item"><b>緊急連絡先 ${i + 1}${i ? '（任意）' : ''}</b>
+    <div class="row"><label class="grow">漢字氏名<input type="text" value="${esc(e.name)}" data-bind="form.emergency.${i}.name"></label><label style="width:9em">続柄<input type="text" value="${esc(e.rel)}" data-bind="form.emergency.${i}.rel"></label></div>
+    <label>フリガナ<input type="text" value="${esc(e.kana)}" data-bind="form.emergency.${i}.kana"></label>
+    <div class="row"><label style="width:9em">郵便番号<input type="text" value="${esc(e.postal)}" data-bind="form.emergency.${i}.postal" inputmode="numeric"></label><label class="grow">電話番号<input type="text" value="${esc(e.phone)}" data-bind="form.emergency.${i}.phone" inputmode="tel"></label></div>
+    <label>住所<input type="text" value="${esc(e.addr)}" data-bind="form.emergency.${i}.addr"></label></div>`;
+}
+function memBack() { return `<button class="btn small plain" data-action="m-back">← 世帯に戻る</button>`; }
+function memEditMemberView() {
+  const f = state.mem.form;
+  return `${memBack()}<h1 style="margin:8px 0">${esc(f.orig.name)}さんを直す</h1>
+    <div class="card stack" style="max-width:640px">${memPersonFields('form.p')}
+      <label>入会日<input type="date" value="${esc(f.p.joined)}" data-bind="form.p.joined"></label>
+      <label>備考<input type="text" value="${esc(f.p.note)}" data-bind="form.p.note"></label>
+      <div class="hint">状態と年齢は自動で決まります。退会は世帯の画面の「退会の手続き」から。</div>
+      <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn primary" data-action="m-save-member">保存</button></div></div>`;
+}
+function memEditHouseholdView() {
+  const f = state.mem.form;
+  return `${memBack()}<h1 style="margin:8px 0">世帯の情報を直す</h1>
+    <div class="card stack" style="max-width:640px"><p class="hint">区・班・番地は「団地の中で住み替え」、世帯主は「世帯主を替える」から直します。</p>
+      <label>電話番号（世帯を代表する番号）<input type="text" value="${esc(f.phone)}" data-bind="form.phone" inputmode="tel"></label>
+      <div class="row"><label class="grow">ゆうちょ銀行名義人<input type="text" value="${esc(f.holder)}" data-bind="form.holder"></label><label style="width:9em">世帯主との続柄<input type="text" value="${esc(f.holderRel)}" data-bind="form.holderRel"></label></div>
+      ${memEmFields(0)}${memEmFields(1)}
+      <label>特記事項<textarea rows="2" data-bind="form.note">${esc(f.note)}</textarea></label>
+      <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn primary" data-action="m-save-household">保存</button></div></div>`;
+}
+
+// --- 新しく登録 ---
+function memNewForm(mode, app) {
+  const d = (app && app.data) || {};
+  return { mode, appNo: app ? app.no : '', filer: d.filer || '', filedOn: app ? app.receivedAt.slice(0, 10) : jstToday(), joined: d.joined || '', consent: false,
+    ku: d.ku || '', han: d.han || '', addr: d.addr || '', phone: d.phone || '', head: { ...memPerson(), ...(d.head || {}) },
+    members: (d.members && d.members.length ? d.members : mode === 'member' ? [memPerson()] : []).map(p => ({ ...memPerson(), ...p })),
+    holder: d.holder || '', holderRel: d.holderRel || '', emergency: [0, 1].map(i => ({ ...memEm(), ...((d.emergency || [])[i] || {}) })), note: d.note || '' };
+}
+function memAddView() {
+  const f = state.mem.form, hh = f.mode === 'household';
+  const hans = f.ku ? Array.from({ length: MEM_CLASS_COUNTS[f.ku] }, (_, i) => String(i + 1)) : [];
+  return `${f.mode === 'member' || f.appNo ? memBack().replace('世帯に戻る', f.appNo ? '申請に戻る' : '世帯に戻る') : ''}
+    <h1 style="margin:8px 0">${hh ? '新しい世帯の入会' : `${esc(state.mem.hh.household.addr)} ${esc(state.mem.hh.household.head)}さんの世帯に会員を足す`}</h1>
+    ${f.appNo ? `<p class="sub">LINE の申請（${esc(f.appNo)}）の内容を入れています。確かめてから登録してください。</p>` : '<p class="sub">会員登録届（紙・オンライン）と同じ項目です。</p>'}
+    <div class="stack" style="max-width:720px">
+    <div class="card stack"><h2>届出</h2>
+      <div class="row"><label class="grow">届出人（申請者のお名前）<input type="text" value="${esc(f.filer)}" data-bind="form.filer"></label><label style="width:11em">届出日<input type="date" value="${esc(f.filedOn)}" data-bind="form.filedOn"></label></div>
+      <label>入会日（空なら届出日）<input type="date" value="${esc(f.joined)}" data-bind="form.joined"></label></div>
+    ${hh ? `<div class="card stack"><h2>お住まい</h2>
+      <div class="row"><label class="grow">区<select data-bind="form.ku" data-action="m-form-ku"><option value=""></option>${Object.keys(MEM_CLASS_COUNTS).map(k => `<option value="${k}" ${f.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
+        <label class="grow">班<select data-bind="form.han"><option value=""></option>${hans.map(h => `<option value="${h}" ${f.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
+      <label>番地-号<input type="text" value="${esc(f.addr)}" data-bind="form.addr" placeholder="例：1411-12" inputmode="numeric"></label>
+      <label>電話番号（世帯を代表する番号）<input type="text" value="${esc(f.phone)}" data-bind="form.phone" inputmode="tel"></label></div>
+    <div class="card stack"><h2>世帯主</h2>${memPersonFields('form.head', { rel: false })}</div>
+    <div class="card stack"><h2>自治会費の引落口座</h2>
+      <div class="row"><label class="grow">ゆうちょ銀行名義人<input type="text" value="${esc(f.holder)}" data-bind="form.holder"></label><label style="width:9em">世帯主との続柄<input type="text" value="${esc(f.holderRel)}" data-bind="form.holderRel"></label></div>
+      <div class="hint">口座番号は入れません（紙の届けだけで扱います）。</div></div>
+    <div class="card stack"><h2>緊急連絡先</h2>${memEmFields(0)}${memEmFields(1)}</div>` : ''}
+    ${f.members.map((p, i) => `<div class="card stack"><div class="row"><h2 class="grow">${hh ? `同居人 ${i + 1}人目` : `足す人 ${i + 1}人目`}</h2>
+      <button class="btn small plain" data-action="m-remove-person" data-i="${i}">消す</button></div>${memPersonFields(`form.members.${i}`)}</div>`).join('')}
+    <button class="btn add" data-action="m-add-person">＋ ${hh ? '同居人' : '足す人'}を足す</button>
+    ${hh ? `<div class="card"><label>その他連絡事項<textarea rows="2" data-bind="form.note">${esc(f.note)}</textarea></label></div>` : ''}
+    <div class="card stack"><h2>個人情報の扱い</h2><p class="hint" style="margin:0">${esc(MEM_CONSENT)}</p>
+      <label class="check"><input type="checkbox" ${f.consent ? 'checked' : ''} data-bind="form.consent"> 届け出た人が、この扱いに同意していることを確かめました</label></div>
+    <div class="actions"><button class="btn plain" data-action="${hh && !f.appNo ? 'm-go' : 'm-back'}" data-v="search">やめる</button><button class="btn primary" data-action="m-save-add">登録する</button></div></div>`;
+}
+
+// --- 退会・世帯主・移す・住み替え・削除 ---
+function memLeaveView() {
+  const f = state.mem.form, ms = state.mem.hh.members.filter(x2 => x2.status !== '退会');
+  return `${memBack()}<h1 style="margin:8px 0">退会の手続き</h1><p class="sub">記録は消さずに残り、状態が「退会」（一時転出なら「一時転出」）になります。</p>
+    <div class="card stack" style="max-width:640px">
+      ${f.appNo ? `<div class="hint">LINE の申請（${esc(f.appNo)}）から開いています。</div>` : ''}
+      <div class="hint">退会にする人</div>
+      ${ms.map(x2 => `<label class="check"><input type="checkbox" ${f.ids.includes(x2.id) ? 'checked' : ''} data-action="m-pick" data-id="${x2.id}"> ${esc(x2.name)}（${esc(x2.rel)}）</label>`).join('')}
+      <label>退会日<input type="date" value="${esc(f.left)}" data-bind="form.left"></label>
+      <label>退会事由<select data-bind="form.reason"><option value=""></option>${MEM_REASONS.map(r => `<option ${f.reason === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+      <div class="hint">家を出た家族は「世帯から離れた」、建て替えなどで戻る人は「一時転出」を選びます。</div>
+      ${f.appNo ? `<label class="check"><input type="checkbox" ${f.phoneChecked ? 'checked' : ''} data-bind="form.phoneChecked"> 台帳の電話番号（${esc(state.mem.hh.household.phone || '登録なし')}）に電話して、本人の申請か確かめた</label>` : ''}
+      <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn danger" data-action="m-save-leave">退会にする</button></div></div>`;
+}
+function memHeadView() {
+  const f = state.mem.form, ms = state.mem.hh.members.filter(x2 => x2.status !== '退会');
+  return `${memBack()}<h1 style="margin:8px 0">世帯主を替える</h1>
+    <div class="card stack" style="max-width:640px">
+      <label>新しい世帯主<select data-bind="form.headId">${ms.map(x2 => `<option value="${x2.id}" ${f.headId === x2.id ? 'selected' : ''}>${esc(x2.name)}（今の続柄：${esc(x2.rel)}）</option>`).join('')}</select></label>
+      <div class="hint">新しい世帯主から見た続柄に直してください（例：妻 → 本人、本人 → 夫、長男 → 子）。</div>
+      ${ms.map(x2 => `<div class="row"><span class="grow">${esc(x2.name)}</span><input type="text" style="width:9em" value="${esc(x2.id === f.headId ? '本人' : f.relations[x2.id])}" data-bind="form.relations.${x2.id}" ${x2.id === f.headId ? 'disabled' : ''} aria-label="${esc(x2.name)}の続柄"></div>`).join('')}
+      <label class="check"><input type="checkbox" ${f.changeHolder ? 'checked' : ''} data-bind="form.changeHolder"> ゆうちょの名義人も新しい世帯主にする</label>
+      <div class="hint">名義人を替えるには、ゆうちょ銀行への届け出も要ります（会計担当に伝えてください）。</div>
+      <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn primary" data-action="m-save-head">保存</button></div></div>`;
+}
+function memMoveView() {
+  const f = state.mem.form, who = state.mem.hh.members.find(x2 => x2.id === f.id);
+  const hans = f.ku ? Array.from({ length: MEM_CLASS_COUNTS[f.ku] }, (_, i) => String(i + 1)) : [];
+  return `${memBack()}<h1 style="margin:8px 0">${esc(who.name)}さんを別の世帯へ移す</h1><p class="sub">会員IDと入会日は、そのまま引き継ぎます。</p>
+    <div class="seg" style="max-width:640px;margin-bottom:12px"><button aria-pressed="${f.to === 'existing'}" data-action="m-move-to" data-v="existing">今ある世帯へ</button><button aria-pressed="${f.to === 'new'}" data-action="m-move-to" data-v="new">新しい世帯を作る</button></div>
+    <div class="card stack" style="max-width:640px">
+    ${f.to === 'existing' ? `<label>移す先の番地<input type="text" value="${esc(f.banchi)}" data-bind="form.banchi" placeholder="例：1411-12" inputmode="numeric"></label>
+      <button class="btn small" data-action="m-move-find">移す先を探す</button>
+      ${(f.found || []).map(h => `<label class="check"><input type="radio" name="m-dest" ${f.toId === h.id ? 'checked' : ''} data-action="m-move-pick" data-id="${h.id}"> ${esc(h.addr)}（${esc(h.ku)}区${esc(h.han)}班）${esc(h.members.map(x2 => x2.name).join('、'))}</label>`).join('')}
+      <label>移す先での続柄<input type="text" value="${esc(f.rel)}" data-bind="form.rel" placeholder="例：母"></label>`
+    : `<div class="row"><label class="grow">区<select data-bind="form.ku" data-action="m-form-ku"><option value=""></option>${Object.keys(MEM_CLASS_COUNTS).map(k => `<option value="${k}" ${f.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
+        <label class="grow">班<select data-bind="form.han"><option value=""></option>${hans.map(h => `<option value="${h}" ${f.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
+      <label>番地-号<input type="text" value="${esc(f.addr)}" data-bind="form.addr" inputmode="numeric"></label>
+      <label>電話番号<input type="text" value="${esc(f.phone)}" data-bind="form.phone" inputmode="tel"></label>
+      <div class="hint">${esc(who.name)}さんが新しい世帯の世帯主になります。</div>`}
+      <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn primary" data-action="m-save-move">移す</button></div></div>`;
+}
+function memRelocateView() {
+  const f = state.mem.form, hans = f.ku ? Array.from({ length: MEM_CLASS_COUNTS[f.ku] }, (_, i) => String(i + 1)) : [];
+  return `${memBack()}<h1 style="margin:8px 0">団地の中で住み替え</h1><p class="sub">世帯IDと世帯員はそのままで、区・班・番地だけを直します。</p>
+    <div class="card stack" style="max-width:640px">
+      <div class="row"><label class="grow">区<select data-bind="form.ku" data-action="m-form-ku">${Object.keys(MEM_CLASS_COUNTS).map(k => `<option value="${k}" ${f.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
+        <label class="grow">班<select data-bind="form.han"><option value=""></option>${hans.map(h => `<option value="${h}" ${f.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
+      <label>新しい番地-号<input type="text" value="${esc(f.addr)}" data-bind="form.addr" inputmode="numeric"></label>
+      <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn primary" data-action="m-save-relocate">保存</button></div></div>`;
+}
+function memDeleteView() {
+  const f = state.mem.form, who = state.mem.hh.members.find(x2 => x2.id === f.id);
+  return `${memBack()}<h1 style="margin:8px 0">誤登録として消す</h1><p class="sub">間違えて登録した行だけに使います。退会した人には「退会の手続き」を使ってください。</p>
+    <div class="card stack" style="max-width:640px"><div>消す人：<b>${esc(who.name)}</b>（${esc(who.id)}）</div>
+      <label>消す理由（必須）<input type="text" value="${esc(f.reason)}" data-bind="form.reason" placeholder="例：同じ人を2回登録したため"></label>
+      <label class="check"><input type="checkbox" ${f.confirm ? 'checked' : ''} data-bind="form.confirm"> 消すと元に戻せないことを確かめました</label>
+      <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn danger" data-action="m-save-del">消す</button></div></div>`;
+}
+
+// --- 届いた申請 ---
+function memAppsView() {
+  const a = state.mem.apps;
+  if (!a) return '<div class="card">読み込んでいます…</div>';
+  return `<h1>届いた申請</h1><p class="sub">LINE で住民が出した申請です。台帳と見比べてから反映します。</p>
+    ${a.pending.length ? a.pending.map(x2 => `<button class="list-row" style="width:100%;text-align:left;border:1px solid var(--rule);font:inherit;color:inherit" data-action="m-app" data-no="${x2.no}">
+      <span class="badge ${x2.kind === '入会' ? 'ok' : x2.kind === '退会' ? 'gray' : 'no'}">${esc(x2.kind)}</span>
+      <div class="grow"><b>${esc(x2.ku)}区${esc(x2.han)}班 ${esc(x2.addr)}</b><div class="hint">${esc(x2.receivedAt)}　${esc(x2.no)}　申請者：${esc(x2.filer)}</div></div></button>`).join('')
+      : '<div class="card">まだ処理していない申請はありません。</div>'}
+    ${a.done.length ? `<h2 style="margin-top:16px">処理した申請（最近の20件）</h2>${a.done.map(x2 => `<div class="list-row"><span class="badge gray">${esc(x2.kind)}</span><div class="grow">${esc(x2.addr)}　${esc(x2.no)}<div class="hint">${esc(x2.state)}　${esc(x2.handledAt)}　${esc(x2.handledBy)}</div></div></div>`).join('')}` : ''}`;
+}
+function memAppView() {
+  const x2 = state.mem.app, d = x2.data || {};
+  const row = (k, v) => v ? `<tr><th style="width:9em">${k}</th><td class="pre">${esc(v)}</td></tr>` : '';
+  const person = p => p ? `${p.name}${p.kana ? `（${p.kana}）` : ''}${p.rel ? ` ${p.rel}` : ''}${p.birth ? ` ${p.birth}生` : ''}${p.sex ? ` ${p.sex}` : ''}${p.support ? ` 支援${p.support}` : ''}` : '';
+  return `<button class="btn small plain" data-action="m-go" data-v="apps">← 届いた申請に戻る</button>
+    <div class="row" style="margin:8px 0"><h1 class="grow">${esc(x2.kind)}の申請　${esc(x2.no)}</h1></div>
+    <div class="cols even"><div class="card"><h2>申請の内容</h2><table class="grid">
+      ${row('受付', x2.receivedAt)}${row('申請者', `${d.filer || ''}${d.filerRel ? `（${d.filerRel}）` : ''}`)}${row('連絡先', d.contactPhone)}
+      ${row('お住まい', `${d.ku}区${d.han}班 ${d.addr}`)}${row('電話番号', d.phone)}
+      ${x2.kind === '入会' ? row('世帯主', person(d.head)) + row('同居人', (d.members || []).map(person).join('\n')) + row('名義人', d.holder ? `${d.holder}（${d.holderRel || ''}）` : '')
+        + row('緊急連絡先', (d.emergency || []).filter(e => e.name).map(e => `${e.name} ${e.rel} ${e.phone} 〒${e.postal} ${e.addr}`).join('\n')) + row('入会したい日', d.joined)
+      : row('対象', d.scope === 'part' ? (d.names || []).join('、') : '世帯の全員') + row(x2.kind === '退会' ? '退会する日' : '転出する日', d.left)
+        + row('理由', x2.kind === '退会' ? d.reason : `${d.moveReason || ''} ${d.moveReasonText || ''}${d.returning ? '（いずれ戻る）' : ''}`) + row('その後の連絡先', d.contactAfter)}
+      ${row('その他', d.note)}</table></div>
+    <div class="card stack"><h2>台帳の同じ番地の世帯</h2>
+      ${x2.matches.length ? x2.matches.map(h => `<div class="item"><div class="row"><b class="grow">${esc(h.addr)}　${esc(h.head)}さん（${esc(h.ku)}区${esc(h.han)}班）</b>${memBadge(h.status)}</div>
+        <div class="hint">台帳の電話番号：${esc(h.phone || '登録なし')}</div>
+        <div>${h.members.map(m => m.named ? `<b>${esc(m.name)}</b>` : esc(m.name)).join('、') || '在籍の人なし'}</div>
+        ${x2.kind !== '入会' ? `<button class="btn small primary" data-action="m-app-leave" data-id="${h.id}">この世帯で${x2.kind === '退会' ? '退会' : '転出'}の手続きへ</button>` : ''}</div>`).join('')
+        : `<div class="hint">台帳に、この番地の世帯はありません。${x2.kind === '入会' ? '' : '番地が違うかもしれません。申請した人に確かめてください。'}</div>`}
+      ${x2.kind === '入会' ? `<button class="btn primary" data-action="m-app-add">申請の内容で新しい世帯を登録する</button>` : ''}
+      <h2 style="margin-top:8px">差し戻す</h2>
+      <label>理由（申請した人に LINE で知らせます）<input type="text" value="${esc(state.mem.rejectReason || '')}" data-bind="rejectReason" placeholder="例：番地が台帳と違うため、お電話します"></label>
+      <button class="btn danger" data-action="m-app-reject">差し戻す</button></div></div>`;
+}
+
+// --- 集計・操作の記録 ---
+function memStatsView() {
+  const s = state.mem.stats, c = state.mem.cele;
+  if (!s) return '<div class="card">読み込んでいます…</div>';
+  const max = Math.max(1, ...s.ages.map(a => a.count));
+  return `<h1>集計</h1><p class="sub">${esc(s.today)} 時点で在籍している会員です。</p>
+    <div class="counts"><div><b>${s.total.households}</b>世帯</div><div><b>${s.total.members}</b>人</div><div><b>${s.tempLeave}</b>人 一時転出</div></div>
+    <div class="cols even"><div class="card"><h2>区・班ごとの世帯数・会員数</h2><div class="scroll"><table class="grid">
+      <tr><th>区・班</th><th style="text-align:right">世帯</th><th style="text-align:right">人</th></tr>
+      ${s.kus.map(k => `<tr><td><b>${k.ku}区</b></td><td style="text-align:right"><b>${k.households}</b></td><td style="text-align:right"><b>${k.members}</b></td></tr>
+        ${k.hans.map(h => `<tr><td style="padding-left:1.5em">${h.han}班</td><td style="text-align:right">${h.households}</td><td style="text-align:right">${h.members}</td></tr>`).join('')}`).join('')}
+    </table></div></div>
+    <div class="stack"><div class="card"><h2>年齢分布</h2>
+      ${s.ages.map(a => `<div class="row" style="flex-wrap:nowrap"><span style="width:5.5em" class="hint">${a.label}</span><span class="grow"><span style="display:block;height:14px;border-radius:3px;background:var(--theme);width:${Math.round(a.count / max * 100)}%"></span></span><span style="width:3em;text-align:right;font-variant-numeric:tabular-nums">${a.count}</span></div>`).join('')}
+      ${s.ageUnknown ? `<div class="hint">生年月日が分からない人：${s.ageUnknown}人</div>` : ''}</div>
+    <div class="card stack"><h2>祝いの対象者</h2>
+      <div class="row"><label class="grow">年度<input type="number" value="${esc(c.year)}" data-bind="cele.year"></label>
+        <label class="grow">種類<select data-bind="cele.kind"><option value="keiro" ${c.kind === 'keiro' ? 'selected' : ''}>敬老祝（75歳以上）</option><option value="shogaku" ${c.kind === 'shogaku' ? 'selected' : ''}>入学祝（小学校）</option><option value="chugaku" ${c.kind === 'chugaku' ? 'selected' : ''}>入学祝（中学校）</option></select></label></div>
+      <button class="btn" data-action="m-cele">対象者を見る</button>
+      ${c.result ? `<div><b>${esc(c.result.label)}　${c.result.list.length}人</b></div><div class="scroll"><table class="grid"><tr><th>区・班</th><th>番地</th><th>氏名</th><th>年齢</th></tr>
+        ${c.result.list.map(p => `<tr><td>${esc(p.ku)}区${esc(p.han)}班</td><td>${esc(p.addr)}</td><td>${esc(p.name)}</td><td>${p.age}</td></tr>`).join('')}</table></div>
+        ${c.result.noBirth ? `<div class="hint">生年月日が分からない在籍者が${c.result.noBirth}人います（対象かどうか分かりません）。</div>` : ''}` : ''}</div></div></div>`;
+}
+function memLogView() {
+  const l = state.mem.logs;
+  if (!l) return '<div class="card">読み込んでいます…</div>';
+  return `<h1>操作の記録</h1><p class="sub">この画面で変えた内容（最近の100件）です。スプレッドシートを直接直した分は出ません。</p>
+    <div class="card">${l.length ? l.map(x2 => `<div style="border-top:1px solid var(--rule);padding:6px 0"><div class="hint">${esc(x2.at)}　${esc(x2.by)}</div><div><b>${esc(x2.action)}</b>　${esc(x2.target)}</div>${x2.detail ? `<div class="sub">${esc(x2.detail)}</div>` : ''}</div>`).join('') : 'まだ記録はありません。'}</div>`;
+}
+
+// --- 会員名簿の操作 ---
+async function memCall(text, body, after) {
+  const r = await withLoading(text, () => api(body));
+  if (!r) return;
+  if (r.needsConfirm) { state.mem.warnings = r.warnings; state.mem.pending = body; render(); window.scrollTo(0, 0); return; }
+  state.mem.warnings = null; state.mem.pending = null;
+  if (r.message) toast(r.message);
+  await after(r);
+}
+async function memAfterChange(hhId) {
+  state.mem.results = null; state.mem.apps = null;
+  const a = await withLoading('読み込んでいます…', () => api({ api: 'memberApps' }));
+  if (a) state.mem.apps = a;
+  if (hhId) return memOpen(hhId);
+  state.mem.view = 'search'; render();
+}
+function memVersion() { return state.mem.hh ? state.mem.hh.version : undefined; }
+document.addEventListener('input', memTouch);
+document.addEventListener('click', async ev => {
+  if (state.tab !== 'members') return;
+  memTouch();
+  const el = ev.target.closest('[data-action]');
+  if (!el || !el.dataset.action.startsWith('m-') || el.tagName === 'SELECT') return;
+  const a = el.dataset.action, d = el.dataset, m = state.mem, hh = m.hh;
+  switch (a) {
+    case 'm-reopen': state.mem = memEmpty(); return loadMembers();
+    case 'm-go': {
+      m.view = d.v; m.form = null; m.warnings = null;
+      if (d.v === 'stats' && !m.stats) { const r = await withLoading('数えています…', () => api({ api: 'memberStats' })); if (r) m.stats = r; }
+      if (d.v === 'log') { const r = await withLoading('読み込んでいます…', () => api({ api: 'memberLog' })); if (r) m.logs = r.logs; }
+      if (d.v === 'apps') { const r = await withLoading('読み込んでいます…', () => api({ api: 'memberApps' })); if (r) m.apps = r; }
+      return render();
+    }
+    case 'm-back': m.form = null; m.warnings = null; m.view = hh ? 'household' : m.app ? 'app' : 'search'; return render();
+    case 'm-status': m.q.status = d.v; return m.results ? memSearch() : render();
+    case 'm-search': return memSearch();
+    case 'm-open': return memOpen(d.id);
+    case 'm-edit-member': { const p = hh.members.find(x2 => x2.id === d.id); m.form = { orig: p, p: { ...p } }; m.view = 'editMember'; return render(); }
+    case 'm-save-member': return memCall('保存しています…', { api: 'memberSaveMember', version: memVersion(), member: m.form.p }, () => memOpen(hh.household.id));
+    case 'm-edit-household': { const h = hh.household; m.form = { phone: h.phone, holder: h.holder, holderRel: h.holderRel, note: h.note, emergency: h.emergency.map(e => ({ ...memEm(), ...e })) }; m.view = 'editHousehold'; return render(); }
+    case 'm-save-household': return memCall('保存しています…', { api: 'memberSaveHousehold', version: memVersion(), household: { id: hh.household.id, ...m.form } }, () => memOpen(hh.household.id));
+    case 'm-add': m.form = memNewForm(d.mode); m.view = 'add'; if (d.mode === 'household') { m.hh = null; m.app = null; } return render();
+    case 'm-add-person': m.form.members.push(memPerson()); return render();
+    case 'm-remove-person': m.form.members.splice(Number(d.i), 1); return render();
+    case 'm-save-add': {
+      const f = m.form;
+      const body = f.mode === 'household'
+        ? { api: 'memberAdd', mode: 'household', appNo: f.appNo || undefined, filer: f.filer, filedOn: f.filedOn, joined: f.joined, consent: f.consent,
+          household: { ku: f.ku, han: f.han, addr: f.addr, phone: f.phone, head: f.head, members: f.members, holder: f.holder, holderRel: f.holderRel, emergency: f.emergency, note: f.note } }
+        : { api: 'memberAdd', mode: 'member', householdId: hh.household.id, version: memVersion(), filer: f.filer, filedOn: f.filedOn, joined: f.joined, consent: f.consent, members: f.members };
+      return memCall('登録しています…', body, r => { m.app = null; return memAfterChange(r.householdId); });
+    }
+    case 'm-leave': case 'm-leave-all': {
+      const ids = a === 'm-leave' ? [d.id] : hh.members.filter(x2 => x2.status !== '退会').map(x2 => x2.id);
+      m.form = { ids, left: jstToday(), reason: a === 'm-leave-all' ? '転出（世帯ごと引っ越し）' : '', appNo: '', phoneChecked: false }; m.view = 'leave'; return render();
+    }
+    case 'm-pick': { const i = m.form.ids.indexOf(d.id); if (el.checked && i < 0) m.form.ids.push(d.id); if (!el.checked && i >= 0) m.form.ids.splice(i, 1); return; }
+    case 'm-save-leave': {
+      const f = m.form;
+      if (!confirm(`${f.ids.length}人を「${f.reason || '（事由なし）'}」にします。よろしいですか？`)) return;
+      return memCall('手続きしています…', { api: 'memberLeave', version: memVersion(), ids: f.ids, left: f.left, reason: f.reason, appNo: f.appNo || undefined, phoneChecked: f.phoneChecked === true },
+        () => { const id = hh.household.id; m.app = null; return memAfterChange(id); });
+    }
+    case 'm-return': return memCall('戻しています…', { api: 'memberReturn', version: memVersion(), id: d.id }, () => memOpen(hh.household.id));
+    case 'm-head': {
+      const ms = hh.members.filter(x2 => x2.status !== '退会');
+      const next = ms.find(x2 => x2.rel !== '本人') || ms[0];
+      m.form = { headId: next.id, relations: Object.fromEntries(ms.map(x2 => [x2.id, x2.rel])), changeHolder: true }; m.view = 'head'; return render();
+    }
+    case 'm-save-head': return memCall('保存しています…', { api: 'memberChangeHead', version: memVersion(), householdId: hh.household.id, headId: m.form.headId, relations: m.form.relations, changeHolder: m.form.changeHolder }, () => memOpen(hh.household.id));
+    case 'm-move': m.form = { id: d.id, to: 'existing', banchi: '', found: null, toId: '', rel: '', ku: '', han: '', addr: '', phone: '' }; m.view = 'move'; return render();
+    case 'm-move-to': m.form.to = d.v; return render();
+    case 'm-move-find': {
+      const r = await withLoading('探しています…', () => api({ api: 'memberSearch', banchi: m.form.banchi, status: '在籍' }));
+      if (r) { m.form.found = r.households.filter(h => h.id !== hh.household.id); render(); } return;
+    }
+    case 'm-move-pick': m.form.toId = d.id; return;
+    case 'm-save-move': {
+      const f = m.form;
+      const body = { api: 'memberMove', version: memVersion(), id: f.id, ...(f.to === 'existing' ? { toHouseholdId: f.toId, rel: f.rel } : { newHousehold: { ku: f.ku, han: f.han, addr: f.addr, phone: f.phone } }) };
+      if (f.to === 'existing' && !f.toId) return toast('移す先の世帯を選んでください。');
+      return memCall('移しています…', body, () => memOpen(hh.household.id));
+    }
+    case 'm-relocate': m.form = { ku: hh.household.ku, han: hh.household.han, addr: '' }; m.view = 'relocate'; return render();
+    case 'm-save-relocate': return memCall('保存しています…', { api: 'memberRelocate', version: memVersion(), householdId: hh.household.id, ...m.form }, () => memOpen(hh.household.id));
+    case 'm-del': m.form = { id: d.id, reason: '', confirm: false }; m.view = 'del'; return render();
+    case 'm-save-del': return memCall('消しています…', { api: 'memberDelete', version: memVersion(), id: m.form.id, reason: m.form.reason, confirm: m.form.confirm === true },
+      r => (r.householdDeleted ? memAfterChange() : memOpen(hh.household.id)));
+    case 'm-warn-cancel': m.warnings = null; m.pending = null; return render();
+    case 'm-warn-force': { const body = { ...m.pending, force: true }; m.warnings = null;
+      return memCall('進めています…', body, r => (body.api === 'memberAdd' ? memAfterChange(r.householdId) : memOpen(hh.household.id))); }
+    case 'm-app': m.app = m.apps.pending.find(x2 => x2.no === d.no); m.view = 'app'; m.hh = null; m.rejectReason = ''; return render();
+    case 'm-app-add': m.form = memNewForm('household', m.app); m.view = 'add'; return render();
+    case 'm-app-leave': {
+      const app = m.app;
+      const r = await withLoading('世帯を開いています…', () => api({ api: 'memberHousehold', id: d.id }));
+      if (!r) return;
+      m.hh = r;
+      const active = r.members.filter(x2 => x2.status !== '退会');
+      const named = (app.matches.find(h => h.id === d.id) || { members: [] }).members.filter(x2 => x2.named).map(x2 => x2.id);
+      const ids = app.data.scope === 'part' ? named : active.map(x2 => x2.id);
+      const reason = app.kind === '移転' ? (app.data.returning ? '一時転出' : '転出（世帯ごと引っ越し）')
+        : (MEM_REASONS.find(x2 => x2.startsWith(String(app.data.reason || '').slice(0, 2))) || (app.data.scope === 'part' ? '' : '転出（世帯ごと引っ越し）'));
+      m.form = { ids, left: app.data.left || jstToday(), reason, appNo: app.no, phoneChecked: false }; m.view = 'leave'; return render();
+    }
+    case 'm-app-reject': {
+      if (!confirm('この申請を差し戻し、申請した人に LINE で知らせます。よろしいですか？')) return;
+      return memCall('差し戻しています…', { api: 'memberAppReject', no: m.app.no, reason: m.rejectReason }, async () => { m.app = null; m.view = 'apps'; const r = await withLoading('読み込んでいます…', () => api({ api: 'memberApps' })); if (r) m.apps = r; render(); });
+    }
+    case 'm-cele': { const r = await withLoading('探しています…', () => api({ api: 'memberCelebrations', year: m.cele.year, kind: m.cele.kind })); if (r) { m.cele.result = r; render(); } return; }
+  }
+});
+document.addEventListener('change', ev => {
+  if (state.tab !== 'members') return;
+  // このあとの共通の処理より先に動くので、選んだ値はここで入れてから描き直す
+  const a = ev.target.dataset && ev.target.dataset.action;
+  if (a === 'm-ku') { state.mem.q.ku = ev.target.value; state.mem.q.han = ''; render(); }
+  if (a === 'm-form-ku') { state.mem.form.ku = ev.target.value; state.mem.form.han = ''; render(); }
+  if (ev.target.dataset && ev.target.dataset.bind === 'form.headId') {
+    const f = state.mem.form; f.headId = ev.target.value; f.relations[f.headId] = '本人'; render();
+  }
+});
+document.addEventListener('keydown', ev => {
+  if (state.tab === 'members' && state.mem.view === 'search' && ev.key === 'Enter' && ev.target.dataset && /^q\./.test(ev.target.dataset.bind || '')) memSearch();
+});
 
 // ===== 操作 =====
 document.addEventListener('input', ev => {
@@ -976,6 +1425,12 @@ document.addEventListener('click', async ev => {
       if (o.linked && !confirm(`${o.name}さんの LINE はつながっています。番号を出し直すと、本人が番号を入れたときに、つなぎ直されます。よろしいですか？`)) return;
       const r = await withLoading('番号を出しています…', () => api({ api: 'issueCode', id: d.id, term: state.roster.term }));
       if (r) { state.codes[d.id] = r.code; o.linkCodeExpires = r.expires; render(); } return;
+    }
+    case 'member-access': {
+      const o = state.roster.officers.find(x2 => x2.id === d.id), on = d.on === '1';
+      if (!confirm(on ? `${o.name}さんが会員名簿（全会員の個人情報）を見たり直したりできるようにします。よろしいですか？` : `${o.name}さんの会員名簿の印を外します。よろしいですか？`)) return;
+      const r = await withLoading('保存しています…', () => api({ api: 'memberAccess', id: d.id, on, term: state.roster.term }));
+      if (r) { toast(r.message); await loadRoster(); } return;
     }
     case 'unlink': {
       if (!confirm('この役員の LINE のつながりを外します。よろしいですか？')) return;

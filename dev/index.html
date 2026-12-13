@@ -133,12 +133,18 @@
   .wk-g { grid-column: 1 / -1; font-weight: 700; color: var(--muted); font-size: 0.9412rem; margin-top: 10px; }
   .wk-h { text-align: center; font-weight: 700; line-height: 1.15; padding: 4px 0; font-size: 1rem; }
   .wk-h .w { display: block; font-size: 0.8235rem; }
+  .wk-h .m { display: block; font-size: 0.9412rem; margin-top: 1px; }
+  .wk-h .m.free { color: var(--theme); } .wk-h .m.some { color: #B7791F; } .wk-h .m.full { color: var(--busy-text); }
   .wk-h.sun { color: var(--sun); } .wk-h.sat { color: var(--sat); }
   .wk-t { display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; font-size: 0.8824rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
-  .wk-c { min-height: 42px; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--theme); font-size: 1.1765rem; font-weight: 700; line-height: 1; }
-  .wk-c.busy { background: var(--busy-bg); border-color: var(--busy-bg); color: var(--busy-text); font-weight: 400; }
+  /* 空きは薄い緑に○、予約ありは濃い灰色の帯（続いた予約は1本につなげる）。色の明るさも変えて、ひと目で分かるようにする */
+  .wk-c { min-height: 42px; min-width: 0; padding: 0; border: 1px solid #B9D3C4; border-radius: 6px; background: var(--theme-soft); color: var(--theme); font-size: 1.1765rem; font-weight: 700; line-height: 1; }
+  .wk-c.busy { background: #8E979B; border-color: #8E979B; color: #fff; font-size: 0.8235rem; }
+  .wk-c.busy.join { border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: 0 3px 0 #8E979B; }
+  .wk-c.busy.joined { border-top-left-radius: 0; border-top-right-radius: 0; }
   .wk-c.past, .wk-c.out, .wk-c.pending { background: #F1F1EE; border-color: #F1F1EE; color: transparent; }
   .wk-c.picked { background: var(--pick); border-color: var(--pick); color: #3D2A00; }
+  .lg-box { display: inline-flex; align-items: center; justify-content: center; width: 2em; height: 1.4em; border-radius: 4px; vertical-align: middle; margin-right: 2px; }
   .submit-sel { margin: 0 0 8px; font-weight: 700; text-align: center; }
 
   /* 時間 */
@@ -394,8 +400,8 @@
       <h2><span class="num">1</span>日にちと時間を選ぶ</h2>
       <p class="guide strong" id="week-guide" style="white-space:pre-line"></p>
       <div class="legend" style="margin:0 0 10px">
-        <span><b style="color:var(--theme)">○</b> 空いています</span>
-        <span><b style="color:var(--busy-text)">×</b> 予約あり</span>
+        <span><b class="lg-box" style="background:var(--theme-soft);border:1px solid #B9D3C4;color:var(--theme)">○</b> 空いています</span>
+        <span><b class="lg-box" style="background:#8E979B;color:#fff;font-size:0.7rem">予約</b> 予約あり</span>
       </div>
       <div class="cal-nav">
         <button id="cal-prev" aria-label="前の週">‹ 前の週</button>
@@ -883,6 +889,7 @@ function shiftMonth(month, diff) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 // ===== 1. 1週間の表（日にちと時間） =====
+function groupOf(slot) { const h = toMin(slot.start) / 60; return h < 12 ? '午前' : h < 18 ? '午後' : '夜'; }
 function weekDates() { return [0, 1, 2, 3, 4, 5, 6].map(n => addDays(state.weekStart, n)); }
 function setWeekStart(date) {
   state.weekStart = date < state.rules.today ? state.rules.today : date;
@@ -914,21 +921,28 @@ function renderCalendar() {
   const head = dates.map(date => {
     const [y, m, d] = date.split('-').map(Number);
     const dow = new Date(y, m - 1, d).getDay();
-    return `<div class="wk-h ${dowClass(date, dow)}">${d}<span class="w">${DOW[dow]}</span></div>`;
+    const loaded = Boolean(state.busyByMonth[date.slice(0, 7)]);
+    const st = loaded ? dayStatus(date) : '';
+    const mark = { free: '○', some: '△', full: '×' }[st] || '';
+    return `<div class="wk-h ${dowClass(date, dow)}">${d}<span class="w">${DOW[dow]}</span><span class="m ${st}">${mark}</span></div>`;
   }).join('');
   let html = '', lastGroup = '';
   state.slots.forEach((slot, i) => {
-    const h = toMin(slot.start) / 60;
-    const group = h < 12 ? '午前' : h < 18 ? '午後' : '夜';
+    const group = groupOf(slot);
     if (group !== lastGroup) { html += `<div class="wk-g">${group}</div><div></div>${head}`; lastGroup = group; }
     html += `<div class="wk-t">${dispTime(slot.start)}</div>`;
     dates.forEach(date => {
       const loaded = Boolean(state.busyByMonth[date.slice(0, 7)]);
       const status = date > state.rules.maxDate ? 'out' : !loaded ? 'pending' : slotStatus(date, slot);
       const picked = state.date === date && startIdx !== null && i >= startIdx && i <= endIdx;
-      const mark = picked ? '✓' : status === 'free' ? '○' : status === 'busy' ? '×' : '';
+      // 予約ありは帯にする。帯の最初のマスにだけ「予約」と書き、同じ区切りの中で続くマスとはつなげる
+      const busyAt = j => j >= 0 && j < state.slots.length && loaded && date <= state.rules.maxDate && slotStatus(date, state.slots[j]) === 'busy';
+      const sameGroup = j => j >= 0 && j < state.slots.length && groupOf(state.slots[j]) === group;
+      const join = status === 'busy' && sameGroup(i + 1) && busyAt(i + 1) ? 'join' : '';
+      const joined = status === 'busy' && sameGroup(i - 1) && busyAt(i - 1) ? 'joined' : '';
+      const mark = picked ? '✓' : status === 'free' ? '○' : status === 'busy' && !joined ? '予約' : '';
       const what = picked ? '選択中' : { free: '空き', busy: '予約あり', past: '終了', out: '予約できません', pending: '読み込み中' }[status];
-      html += `<button class="wk-c ${status} ${picked ? 'picked' : ''}" data-cell="${date}|${i}" ${status === 'free' ? '' : 'disabled'} aria-pressed="${picked}" aria-label="${dispDate(date)} ${dispTime(slot.start)} ${what}">${mark}</button>`;
+      html += `<button class="wk-c ${status} ${join} ${joined} ${picked ? 'picked' : ''}" data-cell="${date}|${i}" ${status === 'free' ? '' : 'disabled'} aria-pressed="${picked}" aria-label="${dispDate(date)} ${dispTime(slot.start)} ${what}">${mark}</button>`;
     });
   });
   $('cal-grid').innerHTML = html;

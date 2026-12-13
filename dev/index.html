@@ -1075,11 +1075,13 @@ function applyLastUsage(force) {
     $('rp-name').value = last.responsible.name;
     $('rp-phone').value = last.responsible.phone;
     $('rp-address').value = last.responsible.address;
-    state.sameAsApplicant = false;
-    filled.push('利用責任者');
+    // 前回「別の人」だったときだけ「別の人」に切り替える。前回「申し込む人と同じ」でも、「別の人」の欄には前の責任者を入れておく
+    state.sameAsApplicant = last.sameAsApplicant === true;
+    if (!state.sameAsApplicant) filled.push('利用責任者');
     state.lastUsageFilled.responsible = true;
   }
   if (force) state.lastUsageManual = { purpose: false, responsible: false };
+  if (state.lastUsageFilled.responsible && state.sameAsApplicant) filled.push('「別の人」の欄');
   $('last-usage-text').textContent = filled.length
     ? `前回の「${organizationValue()}」の予約から、${filled.join('と')}を入れました。違うときは直してください。`
     : `前回の「${organizationValue()}」の予約の内容を入れられます。`;
@@ -2023,7 +2025,7 @@ function bindEvents() {
   };
   $('district-choices').onclick = e => { const b = e.target.closest('[data-district]'); if (!b) return; state.district = b.dataset.district.replace('区', ''); state.cls = null; renderPerson(); };
   $('class-choices').onclick = e => { const b = e.target.closest('[data-cls]'); if (!b) return; state.cls = b.dataset.cls.replace('班', ''); renderPerson(); };
-  $('resp-choices').onclick = e => { const b = e.target.closest('[data-same]'); if (!b) return; state.sameAsApplicant = b.dataset.same === 'true'; state.lastUsageManual.responsible = true; renderPerson(); };
+  $('resp-choices').onclick = e => { const b = e.target.closest('[data-same]'); if (!b) return; state.sameAsApplicant = b.dataset.same === 'true'; renderPerson(); };
 
   $('btn-confirm').onclick = openConfirm;
   $('btn-back').onclick = () => $('confirm-overlay').classList.add('hidden');

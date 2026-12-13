@@ -127,23 +127,21 @@
   .legend b { font-size: 0.9412rem; }
   .cal-loading { text-align: center; color: var(--muted); padding: 8px 0 0; font-size: 0.9412rem; }
 
-  /* 1週間の表（日にちと時間をいっしょに選ぶ） */
-  .wk { display: grid; grid-template-columns: 2.9em repeat(7, minmax(1.9em, 1fr)); gap: 2px; }
-  .wk-wrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
-  .wk-g { grid-column: 1 / -1; font-weight: 700; color: var(--muted); font-size: 0.9412rem; margin-top: 10px; }
-  .wk-h { text-align: center; font-weight: 700; line-height: 1.15; padding: 4px 0; font-size: 1rem; }
-  .wk-h .w { display: block; font-size: 0.8235rem; }
-  .wk-h .m { display: block; font-size: 0.9412rem; margin-top: 1px; }
-  .wk-h .m.free { color: var(--theme); } .wk-h .m.some { color: #B7791F; } .wk-h .m.full { color: var(--busy-text); }
-  .wk-h.sun { color: var(--sun); } .wk-h.sat { color: var(--sat); }
-  .wk-t { display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; font-size: 0.8824rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
-  /* 空きは薄い緑に○、予約ありは濃い灰色の帯（続いた予約は1本につなげる）。色の明るさも変えて、ひと目で分かるようにする */
-  .wk-c { min-height: 42px; min-width: 0; padding: 0; border: 1px solid #B9D3C4; border-radius: 6px; background: var(--theme-soft); color: var(--theme); font-size: 1.1765rem; font-weight: 700; line-height: 1; }
-  .wk-c.busy { background: #8E979B; border-color: #8E979B; color: #fff; font-size: 0.8235rem; }
-  .wk-c.busy.join { border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: 0 3px 0 #8E979B; }
-  .wk-c.busy.joined { border-top-left-radius: 0; border-top-right-radius: 0; }
-  .wk-c.past, .wk-c.out, .wk-c.pending { background: #F1F1EE; border-color: #F1F1EE; color: transparent; }
-  .wk-c.picked { background: var(--pick); border-color: var(--pick); color: #3D2A00; }
+  /* 時間の表：1時間を1行にし、「○:00」「○:30」を横に並べる（縦の長さを半分にする） */
+  .dt { display: grid; grid-template-columns: 3.4em 1fr 1fr; gap: 6px 6px; align-items: stretch; }
+  .dt-g { grid-column: 1 / -1; font-weight: 700; color: var(--muted); font-size: 0.9412rem; margin-top: 8px; }
+  .dt-h { display: flex; align-items: center; justify-content: flex-end; padding-right: 2px; font-weight: 700; font-size: 1.0588rem; white-space: nowrap; }
+  /* 空きは薄い緑、予約ありは濃い灰色。色の明るさも変えて、ひと目で分かるようにする */
+  .dt-c { min-height: 52px; min-width: 0; padding: 2px 4px; border: 1px solid #B9D3C4; border-radius: 10px; background: var(--theme-soft); color: var(--text);
+    display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 1.0588rem; font-weight: 700; line-height: 1.2; }
+  .dt-c .s { font-size: 0.8235rem; color: var(--theme); }
+  .dt-c.busy { background: #8E979B; border-color: #8E979B; color: #fff; font-weight: 400; }
+  .dt-c.busy .s { color: #fff; }
+  .dt-c.past { background: #F1F1EE; border-color: #F1F1EE; color: var(--busy-text); font-weight: 400; }
+  .dt-c.past .s { color: var(--busy-text); }
+  .dt-c.picked { background: var(--pick); border-color: var(--pick); color: #3D2A00; }
+  .dt-c.picked .s { color: #3D2A00; }
+  .dt-empty { visibility: hidden; }
   .lg-box { display: inline-flex; align-items: center; justify-content: center; width: 2em; height: 1.4em; border-radius: 4px; vertical-align: middle; margin-right: 2px; }
   .submit-sel { margin: 0 0 8px; font-weight: 700; text-align: center; }
 
@@ -397,24 +395,30 @@
       <button class="btn-small" id="modify-cancel">変更をやめる</button>
     </div>
     <div class="step" id="step-date">
-      <h2><span class="num">1</span>日にちと時間を選ぶ</h2>
-      <p class="guide strong" id="week-guide" style="white-space:pre-line"></p>
-      <div class="legend" style="margin:0 0 10px">
-        <span><b class="lg-box" style="background:var(--theme-soft);border:1px solid #B9D3C4;color:var(--theme)">○</b> 空いています</span>
-        <span><b class="lg-box" style="background:#8E979B;color:#fff;font-size:0.7rem">予約</b> 予約あり</span>
-      </div>
+      <h2><span class="num">1</span>日にちを選ぶ</h2>
       <div class="cal-nav">
-        <button id="cal-prev" aria-label="前の週">‹ 前の週</button>
+        <button id="cal-prev" aria-label="前の月">‹ 前の月</button>
         <div class="cal-title" id="cal-title"></div>
-        <button id="cal-next" aria-label="次の週">次の週 ›</button>
+        <button id="cal-next" aria-label="次の月">次の月 ›</button>
       </div>
+      <div class="cal-grid" id="cal-grid"></div>
       <div class="cal-loading hidden" id="cal-loading">空き状況を読み込み中…</div>
-      <div class="wk-wrap"><div class="wk" id="cal-grid"></div></div>
+      <div class="legend">
+        <span><b style="color:var(--theme)">○</b> 空いています</span>
+        <span><b style="color:#B7791F">△</b> 一部空き</span>
+        <span><b style="color:var(--busy-text)">×</b> 満室</span>
+      </div>
     </div>
 
     <div class="step hidden" id="step-time">
-      <h2><span class="num">2</span>選んだ日にちと時間</h2>
-      <div class="time-result hidden" id="time-result" style="margin-top:0">
+      <h2><span class="num">2</span>時間を選ぶ</h2>
+      <p class="guide strong" id="time-guide" style="white-space:pre-line"></p>
+      <div class="legend" style="margin:0 0 8px">
+        <span><b class="lg-box" style="background:var(--theme-soft);border:1px solid #B9D3C4;color:var(--theme)">○</b> 空いています</span>
+        <span><b class="lg-box" style="background:#8E979B;color:#fff;font-size:0.7rem">予約</b> 予約あり</span>
+      </div>
+      <div class="dt" id="slots"></div>
+      <div class="time-result hidden" id="time-result">
         <div>
           <div style="font-size:0.8824rem;color:var(--muted)" id="time-result-date"></div>
           <div class="big" id="time-result-text"></div>
@@ -754,8 +758,7 @@ const state = {
   rules: null,        // today, nowTime, maxDate, openingTime, closingTime, slotMinutes
   config: null,       // apiInit の結果
   busyByMonth: {},    // 'yyyy-MM' -> { 'yyyy-MM-dd': [{start, end}] }
-  viewMonth: null,    // 'yyyy-MM'（表の最初の日の月）
-  weekStart: null,    // 1週間の表の最初の日 'yyyy-MM-dd'
+  viewMonth: null,    // 'yyyy-MM'
   date: null,
   startIdx: null,     // 選択中の最初の枠（選んだ枠は常に startIdx〜endIdx の連続した範囲）
   endIdx: null,
@@ -889,116 +892,110 @@ function shiftMonth(month, diff) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 // ===== 1. 1週間の表（日にちと時間） =====
-function groupOf(slot) { const h = toMin(slot.start) / 60; return h < 12 ? '午前' : h < 18 ? '午後' : '夜'; }
-function weekDates() { return [0, 1, 2, 3, 4, 5, 6].map(n => addDays(state.weekStart, n)); }
-function setWeekStart(date) {
-  state.weekStart = date < state.rules.today ? state.rules.today : date;
-  state.viewMonth = state.weekStart.slice(0, 7);
-}
-// 表に出す7日の月の空き状況を読む（週が月をまたぐと2か月分）
-async function loadWeek() {
-  const months = [...new Set(weekDates().map(d => d.slice(0, 7)))];
-  await Promise.all(months.map(loadMonth));
-}
-async function changeWeek(diff) {
-  setWeekStart(addDays(state.weekStart, 7 * diff));
+async function changeMonth(diff) {
+  const next = shiftMonth(state.viewMonth, diff);
+  state.viewMonth = next;
   renderCalendar();
-  try { await loadWeek(); } catch (e) { showNotice(e.message); }
+  try { await loadMonth(next); } catch (e) { showNotice(e.message); }
   renderCalendar();
 }
-/**
- * 縦に時間（30分ごと）、横に7日を並べた表。○を押すと始まり、同じ日の下の○を押すとそこまで選ぶ。
- * 午前・午後・夜の区切りごとに日にちの見出しを入れ直す（表が長く、上の見出しが見えなくなるため）。
- */
 function renderCalendar() {
-  const dates = weekDates();
-  const [, m1, d1] = dates[0].split('-').map(Number);
-  const [, m2, d2] = dates[6].split('-').map(Number);
-  $('cal-title').textContent = `${m1}月${d1}日〜${m1 === m2 ? '' : m2 + '月'}${d2}日`;
-  $('cal-prev').disabled = state.weekStart <= state.rules.today;
-  $('cal-next').disabled = addDays(state.weekStart, 7) > state.rules.maxDate;
-  const { startIdx, endIdx } = state;
-  const head = dates.map(date => {
-    const [y, m, d] = date.split('-').map(Number);
-    const dow = new Date(y, m - 1, d).getDay();
-    const loaded = Boolean(state.busyByMonth[date.slice(0, 7)]);
-    const st = loaded ? dayStatus(date) : '';
-    const mark = { free: '○', some: '△', full: '×' }[st] || '';
-    return `<div class="wk-h ${dowClass(date, dow)}">${d}<span class="w">${DOW[dow]}</span><span class="m ${st}">${mark}</span></div>`;
-  }).join('');
-  let html = '', lastGroup = '';
-  state.slots.forEach((slot, i) => {
-    const group = groupOf(slot);
-    if (group !== lastGroup) { html += `<div class="wk-g">${group}</div><div></div>${head}`; lastGroup = group; }
-    html += `<div class="wk-t">${dispTime(slot.start)}</div>`;
-    dates.forEach(date => {
-      const loaded = Boolean(state.busyByMonth[date.slice(0, 7)]);
-      const status = date > state.rules.maxDate ? 'out' : !loaded ? 'pending' : slotStatus(date, slot);
-      const picked = state.date === date && startIdx !== null && i >= startIdx && i <= endIdx;
-      // 予約ありは帯にする。帯の最初のマスにだけ「予約」と書き、同じ区切りの中で続くマスとはつなげる
-      const busyAt = j => j >= 0 && j < state.slots.length && loaded && date <= state.rules.maxDate && slotStatus(date, state.slots[j]) === 'busy';
-      const sameGroup = j => j >= 0 && j < state.slots.length && groupOf(state.slots[j]) === group;
-      const join = status === 'busy' && sameGroup(i + 1) && busyAt(i + 1) ? 'join' : '';
-      const joined = status === 'busy' && sameGroup(i - 1) && busyAt(i - 1) ? 'joined' : '';
-      const mark = picked ? '✓' : status === 'free' ? '○' : status === 'busy' && !joined ? '予約' : '';
-      const what = picked ? '選択中' : { free: '空き', busy: '予約あり', past: '終了', out: '予約できません', pending: '読み込み中' }[status];
-      html += `<button class="wk-c ${status} ${join} ${joined} ${picked ? 'picked' : ''}" data-cell="${date}|${i}" ${status === 'free' ? '' : 'disabled'} aria-pressed="${picked}" aria-label="${dispDate(date)} ${dispTime(slot.start)} ${what}">${mark}</button>`;
-    });
-  });
+  const month = state.viewMonth;
+  const [y, m] = month.split('-').map(Number);
+  $('cal-title').textContent = `${y}年${m}月`;
+  $('cal-prev').disabled = month <= state.rules.today.slice(0, 7);
+  $('cal-next').disabled = month >= state.rules.maxDate.slice(0, 7);
+
+  const loaded = Boolean(state.busyByMonth[month]);
+  const first = new Date(y, m - 1, 1).getDay();
+  const days = new Date(y, m, 0).getDate();
+  let html = DOW.map((d, i) => `<div class="cal-dow ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</div>`).join('');
+  for (let i = 0; i < first; i++) html += '<div class="cal-day empty"></div>';
+  for (let d = 1; d <= days; d++) {
+    const date = `${month}-${pad(d)}`;
+    const dow = (first + d - 1) % 7;
+    // 読み込み待ちは 'pending'（'loading' は画面全体を覆う読み込み中の表示のクラス名なので使わない）
+    const status = loaded ? dayStatus(date) : (date < state.rules.today || date > state.rules.maxDate ? 'out' : 'pending');
+    const mark = { free: '○', some: '△', full: '×', out: '', pending: '' }[status];
+    const selectable = status === 'free' || status === 'some';
+    const cls = ['cal-day', status, dowClass(date, dow), state.date === date ? 'selected' : ''].join(' ');
+    const label = `${m}月${d}日 ${{ free: '空いています', some: '一部空き', full: '満室', out: '予約できません', pending: '読み込み中' }[status]}`;
+    html += `<button class="${cls}" data-date="${date}" ${selectable ? '' : 'disabled'} aria-label="${label}"><span class="d">${d}</span><span class="m">${mark}</span></button>`;
+  }
   $('cal-grid').innerHTML = html;
-  $('week-guide').textContent = startIdx === null
-    ? '使い始める時間の ○ を押してください。'
-    : '続けて使うときは、同じ日の終わりの時間の ○ を押してください。\n✓ をもう一度押すと外れます。';
   fitCalendars();
 }
-// 表のマスを押したとき。同じ日の、選んだ始まりより後の○なら、そこまでのばす。ほかは新しい始まりにする
-function tapCell(date, i) {
-  const { startIdx: s, endIdx: e } = state;
-  const sameDay = state.date === date && s !== null;
-  if (sameDay && i === s && i === e) {
-    resetTime();
-  } else if (sameDay && i > s && state.slots.slice(s, i + 1).every(slot => slotStatus(date, slot) === 'free')) {
-    state.endIdx = i;
-  } else if (sameDay && i === s) {
-    state.endIdx = s;
-  } else {
-    if (state.date !== date) { state.date = date; resetRepeat(); }
-    state.startIdx = state.endIdx = i;
-  }
+function selectDate(date) {
+  state.date = date;
+  resetTime();
+  resetRepeat();
+  renderCalendar();
   renderSlots();
-  if (state.startIdx !== null) {
-    ['step-time', 'step-detail', 'step-person'].forEach(id => $(id).classList.remove('hidden'));
-  }
-}
-// 日にちを指定して予約画面を開くとき（空きカレンダーの「この日に予約する」など）は、その日を表の最初にする
-async function showWeekOf(date) {
-  setWeekStart(date);
-  renderCalendar();
-  try { await loadWeek(); } catch (e) { showNotice(e.message); }
-  renderCalendar();
-  scrollToEl($('step-date'));
+  $('step-time').classList.remove('hidden');
+  scrollToEl($('step-time'));
 }
 
 // ===== 2. 時間 =====
 function resetTime() { state.startIdx = null; state.endIdx = null; }
-// 表の選択を描き直し、選んだ日にちと時間を出す
+function groupOf(slot) { const h = toMin(slot.start) / 60; return h < 12 ? '午前' : h < 18 ? '午後' : '夜'; }
+/**
+ * 選んだ日の時間の表。1時間を1行にし、○:00 と ○:30 を横に並べる。
+ * 空きの時間を押すと始まり、同じ日のあとの空きを押すとそこまでのばす（tapSlot）。
+ */
 function renderSlots() {
-  renderCalendar();
-  const { startIdx, endIdx, date } = state;
-  const has = date && startIdx !== null && endIdx !== null;
+  const date = state.date;
+  const { startIdx, endIdx } = state;
+  let html = '', lastGroup = '', lastHour = -1;
+  state.slots.forEach((slot, i) => {
+    const group = groupOf(slot);
+    const hour = Math.floor(toMin(slot.start) / 60);
+    if (group !== lastGroup) { html += `<div class="dt-g">${group}</div>`; lastGroup = group; }
+    if (hour !== lastHour) {
+      // 30分から始まる時間帯（9:30 開館など）は、左のマスをあけて右に置く
+      html += `<div class="dt-h">${hour}時</div>` + (toMin(slot.start) % 60 ? '<div class="dt-empty"></div>' : '');
+      lastHour = hour;
+    }
+    const status = slotStatus(date, slot);
+    const picked = startIdx !== null && i >= startIdx && i <= endIdx;
+    const sub = picked ? '✓' : status === 'busy' ? '予約' : status === 'past' ? '終了' : '○';
+    const what = picked ? '選択中' : { free: '空き', busy: '予約あり', past: '終了' }[status];
+    html += `<button class="dt-c ${status} ${picked ? 'picked' : ''}" data-idx="${i}" ${status === 'free' ? '' : 'disabled'} aria-pressed="${picked}" aria-label="${dispTime(slot.start)}から ${what}">
+      <span>${dispTime(slot.start)}</span><span class="s">${sub}</span></button>`;
+  });
+  $('slots').innerHTML = html;
+  $('time-guide').textContent = startIdx === null
+    ? '使い始める時間を押してください。'
+    : '続けて使うときは、終わりの時間を押してください。\n✓ をもう一度押すと外れます。';
+
+  const has = startIdx !== null && endIdx !== null;
   if (has) {
     const s = state.slots[startIdx].start, e = state.slots[endIdx].end;
-    const text = `${dispTime(s)} 〜 ${dispTime(e)}（${dispDuration(toMin(e) - toMin(s))}）`;
     $('time-result-date').textContent = dispDate(date);
-    $('time-result-text').textContent = text;
+    $('time-result-text').textContent = `${dispTime(s)} 〜 ${dispTime(e)}（${dispDuration(toMin(e) - toMin(s))}）`;
     $('submit-sel').textContent = `${dispDate(date)}　${dispTime(s)} 〜 ${dispTime(e)}`;
-  } else {
-    $('step-time').classList.add('hidden');
   }
   $('time-result').classList.toggle('hidden', !has);
   $('submit-sel').classList.toggle('hidden', !has);
   renderRepeat();
   updateProgress();
+}
+// 時間を押したとき。選んだ始まりよりあとの空きなら、そこまでのばす。ほかは新しい始まりにする
+function tapSlot(i) {
+  const { startIdx: s, endIdx: e } = state;
+  if (s !== null && i === s && i === e) {
+    resetTime();
+  } else if (s !== null && i > s && state.slots.slice(s, i + 1).every(slot => slotStatus(state.date, slot) === 'free')) {
+    state.endIdx = i;
+  } else if (s !== null && i === s) {
+    state.endIdx = s;
+  } else {
+    state.startIdx = state.endIdx = i;
+  }
+  renderSlots();
+  if (state.startIdx !== null) {
+    $('step-detail').classList.remove('hidden');
+    $('step-person').classList.remove('hidden');
+  }
 }
 
 // ===== 2'. 毎週の一括予約 =====
@@ -1283,12 +1280,13 @@ async function submitReservation() {
     showNotice(e.message);
     // 予約が埋まった可能性があるため、空き状況を読み直す
     (r.dates || [r.date]).forEach(d => { delete state.busyByMonth[d.slice(0, 7)]; });
-    await Promise.all([loadMonth(r.date.slice(0, 7)), loadWeek()]).catch(() => {});
+    await loadMonth(r.date.slice(0, 7)).catch(() => {});
     // 選んだ時間がまだ空いていれば、選んだままにする（ほかの人の予約と重なったときだけ選び直してもらう）
     const stillFree = state.startIdx !== null && state.slots.slice(state.startIdx, state.endIdx + 1).every(slot => slotStatus(r.date, slot) === 'free');
     if (!stillFree) resetTime();
+    renderCalendar();
     renderSlots();
-    if (!stillFree) scrollToEl($('step-date'));
+    if (!stillFree) scrollToEl($('step-time'));
   } finally {
     hideLoading();
   }
@@ -1304,6 +1302,8 @@ function resetReserveForm() {
   $('last-usage-note').classList.add('hidden');
   fillApplicantForm(state.config.applicant);
   ['step-time', 'step-detail', 'step-person'].forEach(id => $(id).classList.add('hidden'));
+  // 隠した時間の欄に、前回選んだ時間の表示が残らないようにする
+  $('slots').innerHTML = '';
   $('time-result').classList.add('hidden');
   $('submit-sel').classList.add('hidden');
   $('repeat-block').classList.add('hidden');
@@ -1323,10 +1323,10 @@ function renderModifyMode() {
 async function startModify(r) {
   resetReserveForm();
   state.modifying = r;
-  setWeekStart(r.date);
+  state.viewMonth = r.date.slice(0, 7);
   await switchTab('reserve');
   showLoading();
-  try { await loadWeek(); } catch (e) { showNotice(e.message); } finally { hideLoading(); }
+  try { await loadMonth(state.viewMonth); } catch (e) { showNotice(e.message); } finally { hideLoading(); }
 
   state.date = r.date;
   state.startIdx = state.slots.findIndex(s => s.start === r.start);
@@ -1364,7 +1364,7 @@ async function startOver() {
   $('done-screen').classList.add('hidden');
   resetReserveForm();
   showLoading();
-  try { await loadWeek(); } catch (e) { showNotice(e.message); } finally { hideLoading(); }
+  try { await loadMonth(state.viewMonth); } catch (e) { showNotice(e.message); } finally { hideLoading(); }
   renderCalendar(); renderDetail(); renderPerson(); updateProgress();
   window.scrollTo(0, 0);
 }
@@ -1776,9 +1776,11 @@ function renderVcDay() {
 }
 async function bookFromVc() {
   const date = state.vcDate;
-  setWeekStart(date);
+  state.viewMonth = date.slice(0, 7);
   await switchTab('reserve');
-  await showWeekOf(date);
+  try { await loadMonth(state.viewMonth); } catch (e) { showNotice(e.message); return; }
+  renderCalendar();
+  if (['free', 'some'].includes(dayStatus(date))) selectDate(date);
 }
 
 // ===== 管理者タブ =====
@@ -1970,10 +1972,10 @@ async function switchTab(tab) {
     renderVcCalendar();
     if (state.vcDate) renderVcDay();
   }
-  if (tab === 'reserve' && !weekDates().every(d => state.busyByMonth[d.slice(0, 7)])) {
+  if (tab === 'reserve' && !state.busyByMonth[state.viewMonth]) {
+    try { await loadMonth(state.viewMonth); } catch (e) { showNotice(e.message); }
     renderCalendar();
-    try { await loadWeek(); } catch (e) { showNotice(e.message); }
-    renderSlots();
+    if (state.date) renderSlots();
   }
 }
 
@@ -2019,14 +2021,11 @@ function bindEvents() {
     $('photo-viewer').classList.remove('hidden');
   };
   $('photo-close').onclick = () => $('photo-viewer').classList.add('hidden');
-  $('cal-prev').onclick = () => changeWeek(-1);
-  $('cal-next').onclick = () => changeWeek(1);
-  $('cal-grid').onclick = e => {
-    const b = e.target.closest('[data-cell]'); if (!b || b.disabled) return;
-    const [date, i] = b.dataset.cell.split('|');
-    tapCell(date, Number(i));
-  };
-  $('time-reset').onclick = () => { resetTime(); renderSlots(); scrollToEl($('step-date')); };
+  $('cal-prev').onclick = () => changeMonth(-1);
+  $('cal-next').onclick = () => changeMonth(1);
+  $('cal-grid').onclick = e => { const b = e.target.closest('[data-date]'); if (b && !b.disabled) selectDate(b.dataset.date); };
+  $('slots').onclick = e => { const b = e.target.closest('[data-idx]'); if (b && !b.disabled) tapSlot(Number(b.dataset.idx)); };
+  $('time-reset').onclick = () => { resetTime(); renderSlots(); scrollToEl($('step-time')); };
 
   $('org-choices').onclick = e => {
     const b = e.target.closest('[data-org]'); if (!b) return;
@@ -2153,7 +2152,7 @@ async function main() {
     state.config = config;
     state.rules = config;
     state.slots = buildSlots();
-    setWeekStart(config.today);
+    state.viewMonth = config.today.slice(0, 7);
     state.vcMonth = config.today.slice(0, 7);
     state.arMonth = config.today.slice(0, 7);
     fillApplicantForm(config.applicant);
@@ -2164,7 +2163,7 @@ async function main() {
     }
 
     bindEvents();
-    if (tab === 'reserve') await loadWeek();  // 先に読んだ月と違うとき（週が月をまたぐときなど）だけ読み直す
+    if (tab === 'reserve') await loadMonth(state.viewMonth);  // 端末の時計がずれていて月が違ったときだけ読み直す
     renderCalendar();
     renderDetail();
     renderPerson();

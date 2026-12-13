@@ -429,6 +429,10 @@
         <input class="text-input" id="purpose" maxlength="100" placeholder="例：会議、練習">
         <div class="chips" id="purpose-chips"></div>
       </div>
+      <div class="guide hidden" id="last-usage-note" style="margin-top:10px">
+        <span id="last-usage-text"></span>
+        <button class="link-btn" id="last-usage-refill">前回の内容を入れ直す</button>
+      </div>
     </div>
 
     <div class="step hidden" id="step-person">
@@ -735,6 +739,9 @@ const state = {
   district: null,
   cls: null,
   isProxy: false,
+  // 団体を選んだときに前回の予約から入れた値。手で直した欄は、団体を選び直しても上書きしない
+  lastUsageManual: { purpose: false, responsible: false, applicant: false },
+  lastUsageFilled: { purpose: false, responsible: false, applicant: false },  // 今の値が、前回の予約から自動で入れたものか
   sameAsApplicant: true,
   listLoaded: false,
   calByMonth: {},     // 空きカレンダー: 'yyyy-MM' -> [{date, start, end, organization}]
@@ -1046,6 +1053,48 @@ function renderDetail() {
   $('org-other-field').classList.toggle('hidden', !needsOther);
   updateProgress();
 }
+/**
+ * 選んだ団体の前回の予約から、利用目的と利用責任者を初期値として入れる。
+ * force でないときは、手で直した欄はそのままにする。
+ */
+function applyLastUsage(force) {
+  if (state.modifying) return;
+  const last = (state.config.lastUsage || {})[organizationValue()];
+  // 前の団体のために自動で入れた値は、手で直していなければ消す（ほかの団体の責任者が残らないように）
+  if (state.lastUsageFilled.purpose && !state.lastUsageManual.purpose) $('purpose').value = '';
+  if (state.lastUsageFilled.responsible && !state.lastUsageManual.responsible) {
+    ['rp-name', 'rp-phone', 'rp-address'].forEach(id => { $(id).value = ''; });
+    state.sameAsApplicant = true;
+  }
+  if (state.lastUsageFilled.applicant && !state.lastUsageManual.applicant) fillApplicantForm(null);
+  state.lastUsageFilled = { purpose: false, responsible: false, applicant: false };
+  $('last-usage-note').classList.toggle('hidden', !last);
+  if (!last) { renderPerson(); updateProgress(); return; }
+  const filled = [];
+  // 代理申請のときは、前回の申込者も入れる
+  if (state.isProxy && last.proxyApplicant && (force || !state.lastUsageManual.applicant)) {
+    fillApplicantForm(last.proxyApplicant);
+    filled.push('申込者');
+    state.lastUsageFilled.applicant = true;
+  }
+  if (last.purpose && (force || !state.lastUsageManual.purpose)) { $('purpose').value = last.purpose; filled.push('利用目的'); state.lastUsageFilled.purpose = true; }
+  if (last.responsible && (force || !state.lastUsageManual.responsible)) {
+    $('rp-name').value = last.responsible.name;
+    $('rp-phone').value = last.responsible.phone;
+    $('rp-address').value = last.responsible.address;
+    // 前回「別の人」だったときだけ「別の人」に切り替える。前回「申し込む人と同じ」でも、「別の人」の欄には前の責任者を入れておく
+    state.sameAsApplicant = last.sameAsApplicant === true;
+    if (!state.sameAsApplicant) filled.push('利用責任者');
+    state.lastUsageFilled.responsible = true;
+  }
+  if (force) state.lastUsageManual = { purpose: false, responsible: false, applicant: false };
+  if (state.lastUsageFilled.responsible && state.sameAsApplicant) filled.push('「別の人」の欄');
+  $('last-usage-text').textContent = filled.length
+    ? `前回の「${organizationValue()}」の予約から、${filled.join('・')}を入れました。違うときは直してください。`
+    : `前回の「${organizationValue()}」の予約の内容を入れられます。`;
+  renderPerson();
+  updateProgress();
+}
 function organizationValue() {
   if (state.org === 'その他団体') return $('org-other').value.trim();
   if (state.org === '外郭団体') return state.gaikaku === 'その他' ? $('org-other').value.trim() : (state.gaikaku || '');
@@ -1226,6 +1275,9 @@ function resetReserveForm() {
   state.date = null; resetTime(); resetRepeat(); state.org = null; state.gaikaku = null;
   state.editingApplicant = false; state.isProxy = false; $('proxy').checked = false; state.sameAsApplicant = true;
   ['org-other', 'purpose', 'rp-name', 'rp-phone', 'rp-address'].forEach(id => { $(id).value = ''; });
+  state.lastUsageManual = { purpose: false, responsible: false, applicant: false };
+  state.lastUsageFilled = { purpose: false, responsible: false, applicant: false };
+  $('last-usage-note').classList.add('hidden');
   fillApplicantForm(state.config.applicant);
   ['step-time', 'step-detail', 'step-person'].forEach(id => $(id).classList.add('hidden'));
   // 隠した時間の欄に、前回選んだ時間の表示が残らないようにする
@@ -1955,24 +2007,33 @@ function bindEvents() {
   $('org-choices').onclick = e => {
     const b = e.target.closest('[data-org]'); if (!b) return;
     state.org = b.dataset.org; state.gaikaku = null; renderDetail(); renderPerson();
+    applyLastUsage(false);
     if (state.org === 'その他団体') $('org-other').focus();
   };
   $('gaikaku-choices').onclick = e => {
     const b = e.target.closest('[data-gaikaku]'); if (!b) return;
     state.gaikaku = b.dataset.gaikaku; renderDetail();
+    applyLastUsage(false);
     if (state.gaikaku === 'その他') $('org-other').focus();
   };
+  $('org-other').addEventListener('change', () => applyLastUsage(false));
+  $('last-usage-refill').onclick = () => applyLastUsage(true);
+  // 手で直した欄は、あとで団体を選び直しても上書きしない
+  $('purpose').addEventListener('input', () => { state.lastUsageManual.purpose = true; });
+  ['rp-name', 'rp-phone', 'rp-address'].forEach(id => $(id).addEventListener('input', () => { state.lastUsageManual.responsible = true; }));
+  ['ap-name', 'ap-phone'].forEach(id => $(id).addEventListener('input', () => { state.lastUsageManual.applicant = true; }));
   $('purpose-chips').innerHTML = state.config.purposeSuggestions.map(p => `<button class="chip" data-purpose="${esc(p)}">${esc(p)}</button>`).join('');
-  $('purpose-chips').onclick = e => { const b = e.target.closest('[data-purpose]'); if (b) { $('purpose').value = b.dataset.purpose; updateProgress(); } };
+  $('purpose-chips').onclick = e => { const b = e.target.closest('[data-purpose]'); if (b) { $('purpose').value = b.dataset.purpose; state.lastUsageManual.purpose = true; updateProgress(); } };
 
   $('applicant-edit').onclick = () => { state.editingApplicant = true; fillApplicantForm(state.config.applicant); renderPerson(); };
   $('proxy').onchange = e => {
     state.isProxy = e.target.checked;
     fillApplicantForm(state.isProxy ? null : state.config.applicant);
-    renderPerson();
+    state.lastUsageFilled.applicant = false; state.lastUsageManual.applicant = false;
+    if (state.isProxy && organizationValue()) applyLastUsage(false); else renderPerson();
   };
-  $('district-choices').onclick = e => { const b = e.target.closest('[data-district]'); if (!b) return; state.district = b.dataset.district.replace('区', ''); state.cls = null; renderPerson(); };
-  $('class-choices').onclick = e => { const b = e.target.closest('[data-cls]'); if (!b) return; state.cls = b.dataset.cls.replace('班', ''); renderPerson(); };
+  $('district-choices').onclick = e => { const b = e.target.closest('[data-district]'); if (!b) return; state.district = b.dataset.district.replace('区', ''); state.cls = null; state.lastUsageManual.applicant = true; renderPerson(); };
+  $('class-choices').onclick = e => { const b = e.target.closest('[data-cls]'); if (!b) return; state.cls = b.dataset.cls.replace('班', ''); state.lastUsageManual.applicant = true; renderPerson(); };
   $('resp-choices').onclick = e => { const b = e.target.closest('[data-same]'); if (!b) return; state.sameAsApplicant = b.dataset.same === 'true'; renderPerson(); };
 
   $('btn-confirm').onclick = openConfirm;

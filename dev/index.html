@@ -372,7 +372,7 @@
     display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; gap: 8px;
     border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: 1rem; font-weight: 700; color: var(--text); min-height: 48px;
   }
-  /* 団体の一覧の編集（管理者）。一覧は1団体1行で、押すと直す画面が開く。並べかえは「並べかえる」を押したときだけ ↑↓ を出す */
+  /* 団体の一覧の編集（管理者）。一覧は1団体1行で、押すと修正する画面が開く。並べかえは「並べかえる」を押したときだけ ↑↓ を出す */
   .oe-open { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 56px; margin-top: 4px; padding: 10px 14px;
     border: 2px solid var(--theme); border-radius: 12px; background: #fff; color: var(--theme); font: inherit; font-size: 1.0588rem; font-weight: 700; text-align: left; }
   .oe-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 0 4px; }
@@ -423,7 +423,7 @@
   <section id="view-reserve">
     <div class="modify-banner hidden" id="modify-banner" role="status">
       <div><b>予約を変更しています</b><div id="modify-banner-text"></div></div>
-      <button class="btn-small" id="modify-cancel">変更をやめる</button>
+      <button class="btn-small" id="modify-cancel">変更せずに閉じる</button>
     </div>
     <div class="step" id="step-date">
       <h2><span class="num">1</span>日にちを選ぶ</h2>
@@ -589,13 +589,13 @@
     </div>
     <div class="step" id="org-editor">
       <h2 style="margin-bottom:4px">団体の一覧</h2>
-      <p class="guide">予約の画面に出る団体の名前と順番を直せます。</p>
-      <button class="oe-open hidden" id="oe-open"><span id="oe-open-text">団体の一覧を直す</span><span aria-hidden="true">›</span></button>
+      <p class="guide">予約の画面に出る団体の名前と順番を修正できます。</p>
+      <button class="oe-open hidden" id="oe-open"><span id="oe-open-text">団体の一覧を修正する</span><span aria-hidden="true">›</span></button>
       <p class="guide hidden" id="oe-loading">読み込み中…</p>
     </div>
     <div class="step">
       <h2 style="margin-bottom:4px">予約の原本</h2>
-      <p class="guide">全員の予約が、1件1行の表で見られます。退出チェックの項目も、ここで直せます。</p>
+      <p class="guide">全員の予約が、1件1行の表で見られます。退出チェックの項目も、ここで修正できます。</p>
       <button class="btn-secondary" id="admin-sheet">スプレッドシートを開く</button>
     </div>
   </section>
@@ -622,7 +622,7 @@
     <h3 id="confirm-title">この内容で予約しますか？</h3>
     <table class="summary" id="confirm-table"></table>
     <button class="btn-primary" id="btn-reserve">この内容で予約する</button>
-    <button class="btn-secondary" id="btn-back">戻って直す</button>
+    <button class="btn-secondary" id="btn-back">戻って修正する</button>
   </div>
 </div>
 
@@ -665,11 +665,11 @@
   </div>
 </div>
 
-<!-- 団体の一覧を直す（管理者だけ） -->
+<!-- 団体の一覧を修正する（管理者だけ） -->
 <div class="full-screen hidden" id="org-screen" role="dialog" aria-modal="true" aria-labelledby="org-title">
   <div class="inner">
     <h2 id="org-title" style="margin:0 0 4px;font-size:1.4118rem">団体の一覧</h2>
-    <p class="guide" id="oe-guide">予約の画面に、この順番で並びます。直すときは、団体の名前を押してください。<br>「その他団体」などは自動で出るので、入れなくてかまいません。</p>
+    <p class="guide" id="oe-guide">予約の画面に、この順番で並びます。修正するときは、団体の名前を押してください。<br>「その他団体」などは自動で出るので、入れなくてかまいません。</p>
     <div class="oe-head"><h3>団体</h3><button class="oe-sort" id="oe-sort">並べかえる</button></div>
     <div class="oe-list" id="oe-normal"></div>
     <button class="oe-add-btn" data-oe-add="normal">＋ 団体を追加</button>
@@ -680,7 +680,7 @@
     <div class="oe-sortbar hidden" id="oe-sortbar">
       <p>↑↓ で順番を変えて、終わったら保存してください。</p>
       <button class="btn-primary" id="oe-sort-save">この順番で保存する</button>
-      <button class="btn-secondary" id="oe-sort-cancel">やめる（元の順番に戻す）</button>
+      <button class="btn-secondary" id="oe-sort-cancel">閉じる（元の順番に戻す）</button>
     </div>
   </div>
 </div>
@@ -697,7 +697,7 @@
     </div>
     <p class="oe-err hidden" id="oe-err" role="alert"></p>
     <button class="btn-primary" id="oe-ok" style="margin-top:20px">この内容で決める</button>
-    <button class="btn-secondary" id="oe-cancel">やめる</button>
+    <button class="btn-secondary" id="oe-cancel">閉じる</button>
     <button class="link-btn" id="oe-del" style="color:var(--alert);display:block;margin:10px auto 0">この団体を削除する</button>
   </div>
 </div>
@@ -705,7 +705,7 @@
   <div class="sheet notice-sheet">
     <p id="oe-del-text" style="font-size:1.1765rem;font-weight:700;white-space:pre-line;line-height:1.6;margin:8px 0 20px"></p>
     <button class="btn-primary" id="oe-del-yes" style="background:var(--alert)">削除する</button>
-    <button class="btn-secondary" id="oe-del-no">やめる</button>
+    <button class="btn-secondary" id="oe-del-no">閉じる</button>
   </div>
 </div>
 
@@ -740,7 +740,7 @@
     </div>
     <div class="field">
       <label for="check-left">実際に出た時刻</label>
-      <div class="hint">違うときだけ直してください</div>
+      <div class="hint">違うときだけ修正してください</div>
       <input class="text-input" id="check-left" type="time" style="max-width:12em">
     </div>
     <div class="field">
@@ -1215,7 +1215,7 @@ function applyLastUsage(force) {
   if (force) state.lastUsageManual = { purpose: false, responsible: false, applicant: false };
   if (state.lastUsageFilled.responsible && state.sameAsApplicant) filled.push('「別の人」の欄');
   $('last-usage-text').textContent = filled.length
-    ? `前回の「${organizationValue()}」の予約から、${filled.join('・')}を入れました。違うときは直してください。`
+    ? `前回の「${organizationValue()}」の予約から、${filled.join('・')}を入れました。違うときは修正してください。`
     : `前回の「${organizationValue()}」の予約の内容を入れられます。`;
   renderPerson();
   updateProgress();
@@ -2006,7 +2006,7 @@ function openSpreadsheet() {
 
 // ----- 団体の一覧の編集 -----
 // state.oe: { before: 読み込んだときの一覧, normal: [...], gaikaku: [...] }
-// 名前・種類・削除は、直す画面の「この内容で決める」などで、すぐに保存する。
+// 名前・種類・削除は、修正する画面の「この内容で決める」などで、すぐに保存する。
 // 並べかえは「並べかえる」を押したときだけ ↑↓ を出し、画面の中で並べてから「この順番で保存する」でまとめて保存する。
 const OE_KINDS = ['normal', 'gaikaku'];
 const OE_KIND_LABEL = { normal: '団体', gaikaku: '外郭団体' };
@@ -2015,7 +2015,7 @@ function setOrgEditor(list) {
 }
 function renderOrgEntry() {
   const n = state.oe.before.normal.length + state.oe.before.gaikaku.length;
-  $('oe-open-text').textContent = `団体の一覧を直す（${n}団体）`;
+  $('oe-open-text').textContent = `団体の一覧を修正する（${n}団体）`;
 }
 function renderOrgEditor() {
   const sorting = Boolean(state.oeSorting);
@@ -2026,16 +2026,16 @@ function renderOrgEditor() {
         <button class="ud" data-oe="up" data-kind="${kind}" data-i="${i}" aria-label="${esc(name)}を1つ上へ" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button class="ud" data-oe="down" data-kind="${kind}" data-i="${i}" aria-label="${esc(name)}を1つ下へ" ${i === names.length - 1 ? 'disabled' : ''}>↓</button>
       </div>` : `
-      <button class="oe-item" data-oe-edit="${kind}" data-i="${i}" aria-label="${esc(name)}を直す"><span class="n">${esc(name)}</span><span class="m" aria-hidden="true">›</span></button>`).join('')
+      <button class="oe-item" data-oe-edit="${kind}" data-i="${i}" aria-label="${esc(name)}を修正する"><span class="n">${esc(name)}</span><span class="m" aria-hidden="true">›</span></button>`).join('')
       : '<p class="guide" style="margin:0;padding:14px 0">ありません。</p>';
   });
-  // 並べかえのあいだは、追加・閉じる・直す画面は出さない（並べかえの保存かやめるを先に押してもらう）
+  // 並べかえのあいだは、追加・閉じる・修正する画面は出さない（並べかえの保存か閉じるを先に押してもらう）
   document.querySelectorAll('#org-screen [data-oe-add]').forEach(b => b.classList.toggle('hidden', sorting));
   $('oe-close').classList.toggle('hidden', sorting);
   $('oe-sort').classList.toggle('hidden', sorting);
   $('oe-sortbar').classList.toggle('hidden', !sorting);
   $('oe-guide').innerHTML = sorting ? '↑↓ を押すと、1つずつ動きます。外郭団体の順番も、ここで変えられます。'
-    : '予約の画面に、この順番で並びます。直すときは、団体の名前を押してください。<br>「その他団体」などは自動で出るので、入れなくてかまいません。';
+    : '予約の画面に、この順番で並びます。修正するときは、団体の名前を押してください。<br>「その他団体」などは自動で出るので、入れなくてかまいません。';
 }
 async function loadOrgEditor(preloaded) {
   $('oe-open').classList.add('hidden');
@@ -2063,12 +2063,12 @@ function closeOrgScreen() {
   $('org-screen').classList.add('hidden');
 }
 
-// 直す画面（追加のときは i が null）
+// 修正する画面（追加のときは i が null）
 function openOrgSheet(kind, i) {
   const adding = i === null;
   const name = adding ? '' : state.oe[kind][i];
   state.oeSheet = { kind, i, newKind: kind };
-  $('oe-sheet-title').textContent = adding ? `${OE_KIND_LABEL[kind]}を追加` : `「${name}」を直す`;
+  $('oe-sheet-title').textContent = adding ? `${OE_KIND_LABEL[kind]}を追加` : `「${name}」を修正する`;
   $('oe-name').value = name;
   $('oe-ok').textContent = adding ? '追加する' : 'この内容で決める';
   $('oe-del').classList.toggle('hidden', adding);
@@ -2100,7 +2100,7 @@ async function submitOrgSheet() {
   if (i !== null && newKind === kind) next[kind].splice(i, 0, name); else next[newKind].push(name);
   const done = i === null ? `「${name}」を追加しました。` : '保存しました。';
   const result = await saveOrganizations(next, done);
-  if (result === 'error') return;  // 理由は直す画面に出してあるので、閉じない
+  if (result === 'error') return;  // 理由は修正する画面に出してあるので、閉じない
   closeOrgSheet();
 }
 function askDeleteOrg() {
@@ -2145,8 +2145,8 @@ async function saveSort() {
 }
 
 /**
- * 団体の一覧を保存する。'saved'（保存できた）・'conflict'（先に直されていたので、最新の一覧に入れ替えた）・'error' を返す。
- * 保存できなかった理由は、直す画面が開いていればその中に、そうでなければお知らせで出す。
+ * 団体の一覧を保存する。'saved'（保存できた）・'conflict'（先に修正されていたので、最新の一覧に入れ替えた）・'error' を返す。
+ * 保存できなかった理由は、修正する画面が開いていればその中に、そうでなければお知らせで出す。
  */
 async function saveOrganizations(next, doneMessage) {
   showLoading('保存しています…');
@@ -2164,7 +2164,7 @@ async function saveOrganizations(next, doneMessage) {
   renderOrgEditor();
   renderOrgEntry();
   if (res.conflict) {
-    showNotice('保存できませんでした。\nほかの担当者か、スプレッドシートで、団体の一覧が先に直されていました。\n最新の一覧に入れ替えたので、もう一度直してください。');
+    showNotice('保存できませんでした。\nほかの担当者か、スプレッドシートで、団体の一覧が先に修正されていました。\n最新の一覧に入れ替えたので、もう一度修正してください。');
     return 'conflict';
   }
   // 予約するタブの選択肢も、新しい一覧にする

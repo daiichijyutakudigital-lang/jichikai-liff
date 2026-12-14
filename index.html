@@ -71,7 +71,7 @@
   }
   .tab[aria-selected="true"] { color: var(--theme); border-bottom-color: var(--theme); }
   /* 管理者は「管理者」タブが増えて4つになるため、文字の長さに合わせて幅を分け、途中で折り返さないようにする */
-  .tabs.with-admin .tab { flex: 1 1 auto; padding: 14px 2px; font-size: 0.8824rem; white-space: nowrap; }
+  .tabs.with-admin .tab { flex: 1 1 auto; padding: 14px 2px; font-size: min(0.8824rem, 17px); white-space: nowrap; }
 
   main { max-width: 560px; margin: 0 auto; padding: 0 16px; }
 
@@ -172,7 +172,7 @@
   .slot.picked { background: var(--pick); border-color: var(--pick); }
   .slot.picked .s { color: #3D2A00; }
   .toast {
-    position: fixed; left: 16px; right: 16px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 15;
+    position: fixed; left: 16px; right: 16px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 46;
     max-width: 528px; margin: 0 auto; background: #2B2B2B; color: #fff; border-radius: 12px; padding: 14px 16px;
     font-size: 1rem; font-weight: 700; white-space: pre-line; box-shadow: 0 4px 12px rgba(0,0,0,0.25);
   }
@@ -372,20 +372,30 @@
     display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; gap: 8px;
     border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: 1rem; font-weight: 700; color: var(--text); min-height: 48px;
   }
-  /* 団体の一覧の編集（管理者） */
-  .oe-group { margin: 18px 0 0; font-size: 1.0588rem; }
-  .oe-row { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 10px; margin-top: 8px; }
-  .oe-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .oe-actions button, .oe-add button {
-    flex: 1 1 auto; border: 2px solid var(--theme); background: #fff; color: var(--theme); border-radius: 8px;
-    min-height: 44px; padding: 4px 8px; font-size: 0.8824rem; font-weight: 700; white-space: nowrap;
-  }
-  .oe-actions button:disabled { border-color: var(--line); color: var(--busy-text); }
-  .oe-actions .oe-del { border-color: var(--alert); color: var(--alert); }
-  .oe-add { display: flex; gap: 8px; margin-top: 10px; }
-  .oe-add .text-input { flex: 1; min-width: 0; }
-  .oe-add button { flex: none; padding: 4px 16px; font-size: 1rem; }
-  .oe-status { color: var(--alert); font-weight: 700; font-size: 0.9412rem; margin: 16px 0 8px; }
+  /* 団体の一覧の編集（管理者）。一覧は1団体1行で、押すと修正する画面が開く。並べかえは「並べかえる」を押したときだけ ↑↓ を出す */
+  .oe-open { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 56px; margin-top: 4px; padding: 10px 14px;
+    border: 2px solid var(--theme); border-radius: 12px; background: #fff; color: var(--theme); font: inherit; font-size: 1.0588rem; font-weight: 700; text-align: left; }
+  .oe-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 0 4px; }
+  .oe-head h3 { margin: 0; font-size: 1.0588rem; }
+  .oe-list { background: #fff; border-radius: 12px; padding: 0 12px; }
+  .oe-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 6px 2px; border: 0; border-bottom: 1px solid var(--line);
+    background: none; color: var(--text); font: inherit; font-size: 1.0588rem; font-weight: 700; text-align: left; }
+  .oe-list > :last-child { border-bottom: 0; }
+  .oe-item .n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .oe-item .m { color: var(--theme); font-size: 1.4rem; line-height: 1; }
+  .oe-item .ud { flex: none; width: 48px; height: 44px; border: 2px solid var(--theme); border-radius: 10px; background: #fff; color: var(--theme); font-size: 1.2rem; font-weight: 700; }
+  .oe-item .ud:disabled { border-color: var(--line); color: var(--busy-text); }
+  .oe-add-btn { width: 100%; min-height: 52px; margin-top: 8px; border: 2px dashed var(--theme); border-radius: 12px; background: #fff; color: var(--theme); font: inherit; font-weight: 700; }
+  .oe-sort { flex: none; min-height: 40px; padding: 4px 14px; border: 2px solid var(--theme); border-radius: 20px; background: #fff; color: var(--theme); font: inherit; font-size: 0.9412rem; font-weight: 700; }
+  .oe-sortbar { position: sticky; bottom: 0; margin: 16px -16px -48px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--pick-soft); border-top: 2px solid var(--pick); }
+  .oe-sortbar p { margin: 0 0 6px; font-weight: 700; }
+  .oe-sortbar .btn-primary, .oe-sortbar .btn-secondary { margin-top: 6px; }
+  .oe-kinds { display: flex; gap: 8px; }
+  .oe-kinds button { flex: 1; min-height: 48px; border: 2px solid var(--theme); border-radius: 10px; background: #fff; color: var(--theme); font: inherit; font-weight: 700; }
+  .oe-kinds button[aria-pressed="true"] { background: var(--theme); color: #fff; }
+  .oe-err { color: var(--alert); font-weight: 700; white-space: pre-line; margin: 8px 0 0; }
+  #org-screen .inner { padding-bottom: 48px; }
+  #oe-sheet-overlay, #oe-del-overlay { z-index: 35; }
   .report-photos { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
   .report-photos button { border: 0; padding: 0; background: var(--busy-bg); border-radius: 8px; width: 120px; height: 120px; color: var(--muted); font-size: 0.8235rem; }
   .report-photos img { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; display: block; }
@@ -413,7 +423,7 @@
   <section id="view-reserve">
     <div class="modify-banner hidden" id="modify-banner" role="status">
       <div><b>予約を変更しています</b><div id="modify-banner-text"></div></div>
-      <button class="btn-small" id="modify-cancel">変更をやめる</button>
+      <button class="btn-small" id="modify-cancel">変更せずに閉じる</button>
     </div>
     <div class="step" id="step-date">
       <h2><span class="num">1</span>日にちを選ぶ</h2>
@@ -579,28 +589,13 @@
     </div>
     <div class="step" id="org-editor">
       <h2 style="margin-bottom:4px">団体の一覧</h2>
-      <p class="guide">予約の画面に、この順番で並びます。「その他団体」などは自動で出るので、入れなくてかまいません。<br>名前を変えても、これまでの予約の団体名は変わりません。</p>
-      <div id="oe-body">
-        <h3 class="oe-group">団体</h3>
-        <div id="oe-normal"></div>
-        <div class="oe-add">
-          <input class="text-input" id="oe-new-normal" maxlength="30" placeholder="団体の名前" aria-label="追加する団体の名前">
-          <button data-oe-add="normal">追加</button>
-        </div>
-        <h3 class="oe-group">外郭団体</h3>
-        <div id="oe-gaikaku"></div>
-        <div class="oe-add">
-          <input class="text-input" id="oe-new-gaikaku" maxlength="30" placeholder="外郭団体の名前" aria-label="追加する外郭団体の名前">
-          <button data-oe-add="gaikaku">追加</button>
-        </div>
-        <p class="oe-status hidden" id="oe-status"></p>
-        <button class="btn-primary" id="oe-save" disabled>この内容で保存する</button>
-      </div>
+      <p class="guide">予約の画面に出る団体の名前と順番を修正できます。</p>
+      <button class="oe-open hidden" id="oe-open"><span id="oe-open-text">団体の一覧を修正する</span><span aria-hidden="true">›</span></button>
       <p class="guide hidden" id="oe-loading">読み込み中…</p>
     </div>
     <div class="step">
       <h2 style="margin-bottom:4px">予約の原本</h2>
-      <p class="guide">全員の予約が、1件1行の表で見られます。退出チェックの項目も、ここで直せます。</p>
+      <p class="guide">全員の予約が、1件1行の表で見られます。退出チェックの項目も、ここで修正できます。</p>
       <button class="btn-secondary" id="admin-sheet">スプレッドシートを開く</button>
     </div>
   </section>
@@ -627,7 +622,7 @@
     <h3 id="confirm-title">この内容で予約しますか？</h3>
     <table class="summary" id="confirm-table"></table>
     <button class="btn-primary" id="btn-reserve">この内容で予約する</button>
-    <button class="btn-secondary" id="btn-back">戻って直す</button>
+    <button class="btn-secondary" id="btn-back">戻って修正する</button>
   </div>
 </div>
 
@@ -670,6 +665,50 @@
   </div>
 </div>
 
+<!-- 団体の一覧を修正する（管理者だけ） -->
+<div class="full-screen hidden" id="org-screen" role="dialog" aria-modal="true" aria-labelledby="org-title">
+  <div class="inner">
+    <h2 id="org-title" style="margin:0 0 4px;font-size:1.4118rem">団体の一覧</h2>
+    <p class="guide" id="oe-guide">予約の画面に、この順番で並びます。修正するときは、団体の名前を押してください。<br>「その他団体」などは自動で出るので、入れなくてかまいません。</p>
+    <div class="oe-head"><h3>団体</h3><button class="oe-sort" id="oe-sort">並べかえる</button></div>
+    <div class="oe-list" id="oe-normal"></div>
+    <button class="oe-add-btn" data-oe-add="normal">＋ 団体を追加</button>
+    <div class="oe-head"><h3>外郭団体</h3></div>
+    <div class="oe-list" id="oe-gaikaku"></div>
+    <button class="oe-add-btn" data-oe-add="gaikaku">＋ 外郭団体を追加</button>
+    <button class="btn-secondary" id="oe-close" style="margin-top:24px">閉じる</button>
+    <div class="oe-sortbar hidden" id="oe-sortbar">
+      <p>↑↓ で順番を変えて、終わったら保存してください。</p>
+      <button class="btn-primary" id="oe-sort-save">この順番で保存する</button>
+      <button class="btn-secondary" id="oe-sort-cancel">閉じる（元の順番に戻す）</button>
+    </div>
+  </div>
+</div>
+<div class="overlay hidden" id="oe-sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="oe-sheet-title">
+  <div class="sheet">
+    <h3 id="oe-sheet-title"></h3>
+    <div class="field" style="margin-top:12px">
+      <label class="label" for="oe-name">名前</label>
+      <input class="text-input" id="oe-name" maxlength="30" autocomplete="off">
+    </div>
+    <div class="field">
+      <div class="label">種類</div>
+      <div class="oe-kinds" id="oe-kinds"><button data-oe-kind="normal">団体</button><button data-oe-kind="gaikaku">外郭団体</button></div>
+    </div>
+    <p class="oe-err hidden" id="oe-err" role="alert"></p>
+    <button class="btn-primary" id="oe-ok" style="margin-top:20px">この内容で決める</button>
+    <button class="btn-secondary" id="oe-cancel">閉じる</button>
+    <button class="link-btn" id="oe-del" style="color:var(--alert);display:block;margin:10px auto 0">この団体を削除する</button>
+  </div>
+</div>
+<div class="overlay notice hidden" id="oe-del-overlay" role="alertdialog" aria-modal="true" aria-labelledby="oe-del-text" style="z-index:36">
+  <div class="sheet notice-sheet">
+    <p id="oe-del-text" style="font-size:1.1765rem;font-weight:700;white-space:pre-line;line-height:1.6;margin:8px 0 20px"></p>
+    <button class="btn-primary" id="oe-del-yes" style="background:var(--alert)">削除する</button>
+    <button class="btn-secondary" id="oe-del-no">閉じる</button>
+  </div>
+</div>
+
 <!-- 退出チェックの報告を見る（管理者だけ） -->
 <div class="full-screen hidden" id="report-screen" role="dialog" aria-modal="true" aria-labelledby="report-title">
   <div class="inner" style="padding-bottom:48px">
@@ -701,7 +740,7 @@
     </div>
     <div class="field">
       <label for="check-left">実際に出た時刻</label>
-      <div class="hint">違うときだけ直してください</div>
+      <div class="hint">違うときだけ修正してください</div>
       <input class="text-input" id="check-left" type="time" style="max-width:12em">
     </div>
     <div class="field">
@@ -1176,7 +1215,7 @@ function applyLastUsage(force) {
   if (force) state.lastUsageManual = { purpose: false, responsible: false, applicant: false };
   if (state.lastUsageFilled.responsible && state.sameAsApplicant) filled.push('「別の人」の欄');
   $('last-usage-text').textContent = filled.length
-    ? `前回の「${organizationValue()}」の予約から、${filled.join('・')}を入れました。違うときは直してください。`
+    ? `前回の「${organizationValue()}」の予約から、${filled.join('・')}を入れました。違うときは修正してください。`
     : `前回の「${organizationValue()}」の予約の内容を入れられます。`;
   renderPerson();
   updateProgress();
@@ -1966,41 +2005,40 @@ function openSpreadsheet() {
 }
 
 // ----- 団体の一覧の編集 -----
-// state.oe: { before: 読み込んだときの一覧, normal: [...], gaikaku: [...] }。「保存する」を押すまでは画面の中だけで直す
+// state.oe: { before: 読み込んだときの一覧, normal: [...], gaikaku: [...] }
+// 名前・種類・削除は、修正する画面の「この内容で決める」などで、すぐに保存する。
+// 並べかえは「並べかえる」を押したときだけ ↑↓ を出し、画面の中で並べてから「この順番で保存する」でまとめて保存する。
 const OE_KINDS = ['normal', 'gaikaku'];
+const OE_KIND_LABEL = { normal: '団体', gaikaku: '外郭団体' };
 function setOrgEditor(list) {
   state.oe = { before: list, normal: [...list.normal], gaikaku: [...list.gaikaku] };
 }
-function orgEditorDirty() {
-  const oe = state.oe;
-  return JSON.stringify([oe.normal, oe.gaikaku]) !== JSON.stringify([oe.before.normal, oe.before.gaikaku]);
-}
-function updateOrgStatus(message) {
-  const dirty = orgEditorDirty();
-  $('oe-save').disabled = !dirty;
-  const text = message || (dirty ? 'まだ保存していません。直し終わったら「この内容で保存する」を押してください。' : '');
-  $('oe-status').textContent = text;
-  $('oe-status').classList.toggle('hidden', !text);
+function renderOrgEntry() {
+  const n = state.oe.before.normal.length + state.oe.before.gaikaku.length;
+  $('oe-open-text').textContent = `団体の一覧を修正する（${n}団体）`;
 }
 function renderOrgEditor() {
+  const sorting = Boolean(state.oeSorting);
   OE_KINDS.forEach(kind => {
     const names = state.oe[kind];
-    const other = kind === 'normal' ? '外郭団体へ' : '団体へ';
-    $(`oe-${kind}`).innerHTML = names.length ? names.map((name, i) => `
-      <div class="oe-row">
-        <input class="text-input" data-oe-name="${kind}" data-i="${i}" value="${esc(name)}" maxlength="30" aria-label="団体の名前">
-        <div class="oe-actions">
-          <button data-oe="up" data-kind="${kind}" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑ 上へ</button>
-          <button data-oe="down" data-kind="${kind}" data-i="${i}" ${i === names.length - 1 ? 'disabled' : ''}>↓ 下へ</button>
-          <button data-oe="move" data-kind="${kind}" data-i="${i}">${other}</button>
-          <button class="oe-del" data-oe="del" data-kind="${kind}" data-i="${i}">削除</button>
-        </div>
-      </div>`).join('') : '<p class="guide" style="margin:8px 0 0">ありません。</p>';
+    $(`oe-${kind}`).innerHTML = names.length ? names.map((name, i) => sorting ? `
+      <div class="oe-item"><span class="n">${esc(name)}</span>
+        <button class="ud" data-oe="up" data-kind="${kind}" data-i="${i}" aria-label="${esc(name)}を1つ上へ" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="ud" data-oe="down" data-kind="${kind}" data-i="${i}" aria-label="${esc(name)}を1つ下へ" ${i === names.length - 1 ? 'disabled' : ''}>↓</button>
+      </div>` : `
+      <button class="oe-item" data-oe-edit="${kind}" data-i="${i}" aria-label="${esc(name)}を修正する"><span class="n">${esc(name)}</span><span class="m" aria-hidden="true">›</span></button>`).join('')
+      : '<p class="guide" style="margin:0;padding:14px 0">ありません。</p>';
   });
-  updateOrgStatus();
+  // 並べかえのあいだは、追加・閉じる・修正する画面は出さない（並べかえの保存か閉じるを先に押してもらう）
+  document.querySelectorAll('#org-screen [data-oe-add]').forEach(b => b.classList.toggle('hidden', sorting));
+  $('oe-close').classList.toggle('hidden', sorting);
+  $('oe-sort').classList.toggle('hidden', sorting);
+  $('oe-sortbar').classList.toggle('hidden', !sorting);
+  $('oe-guide').innerHTML = sorting ? '↑↓ を押すと、1つずつ動きます。外郭団体の順番も、ここで変えられます。'
+    : '予約の画面に、この順番で並びます。修正するときは、団体の名前を押してください。<br>「その他団体」などは自動で出るので、入れなくてかまいません。';
 }
 async function loadOrgEditor(preloaded) {
-  $('oe-body').classList.add('hidden');
+  $('oe-open').classList.add('hidden');
   $('oe-loading').textContent = '読み込み中…';
   $('oe-loading').classList.remove('hidden');
   let res;
@@ -2012,48 +2050,129 @@ async function loadOrgEditor(preloaded) {
   }
   setOrgEditor({ normal: res.normal, gaikaku: res.gaikaku });
   $('oe-loading').classList.add('hidden');
-  $('oe-body').classList.remove('hidden');
-  renderOrgEditor();
+  $('oe-open').classList.remove('hidden');
+  renderOrgEntry();
 }
-function editOrg(act, kind, i) {
+function openOrgScreen() {
+  state.oeSorting = false;
+  renderOrgEditor();
+  $('org-screen').classList.remove('hidden');
+  $('org-screen').scrollTop = 0;
+}
+function closeOrgScreen() {
+  $('org-screen').classList.add('hidden');
+}
+
+// 修正する画面（追加のときは i が null）
+function openOrgSheet(kind, i) {
+  const adding = i === null;
+  const name = adding ? '' : state.oe[kind][i];
+  state.oeSheet = { kind, i, newKind: kind };
+  $('oe-sheet-title').textContent = adding ? `${OE_KIND_LABEL[kind]}を追加` : `「${name}」を修正する`;
+  $('oe-name').value = name;
+  $('oe-ok').textContent = adding ? '追加する' : 'この内容で決める';
+  $('oe-del').classList.toggle('hidden', adding);
+  $('oe-del').textContent = `この${OE_KIND_LABEL[kind]}を削除する`;
+  showOrgSheetError('');
+  renderOrgKinds();
+  $('oe-sheet-overlay').classList.remove('hidden');
+  if (adding) $('oe-name').focus();
+}
+function renderOrgKinds() {
+  document.querySelectorAll('#oe-kinds [data-oe-kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.oeKind === state.oeSheet.newKind)));
+}
+function showOrgSheetError(text) {
+  $('oe-err').textContent = text;
+  $('oe-err').classList.toggle('hidden', !text);
+}
+function closeOrgSheet() {
+  $('oe-sheet-overlay').classList.add('hidden');
+  state.oeSheet = null;
+}
+async function submitOrgSheet() {
+  const { kind, i, newKind } = state.oeSheet;
+  const name = $('oe-name').value.trim();
+  if (!name) { showOrgSheetError('名前を入れてください。'); $('oe-name').focus(); return; }
+  const next = { normal: [...state.oe.before.normal], gaikaku: [...state.oe.before.gaikaku] };
+  if (i !== null) next[kind].splice(i, 1);
+  if ([...next.normal, ...next.gaikaku].includes(name)) { showOrgSheetError(`「${name}」はもう一覧にあります。`); return; }
+  // 種類を変えないときは同じ場所に、変えたとき・追加のときは、その種類のいちばん下に入れる
+  if (i !== null && newKind === kind) next[kind].splice(i, 0, name); else next[newKind].push(name);
+  const done = i === null ? `「${name}」を追加しました。` : '保存しました。';
+  const result = await saveOrganizations(next, done);
+  if (result === 'error') return;  // 理由は修正する画面に出してあるので、閉じない
+  closeOrgSheet();
+}
+function askDeleteOrg() {
+  const { kind, i } = state.oeSheet;
+  $('oe-del-text').textContent = `「${state.oe[kind][i]}」を削除しますか？\n予約の画面の選択肢から消えます。\nこれまでの予約は消えません。`;
+  $('oe-del-overlay').classList.remove('hidden');
+}
+async function deleteOrg() {
+  $('oe-del-overlay').classList.add('hidden');
+  const { kind, i } = state.oeSheet;
+  const name = state.oe[kind][i];
+  const next = { normal: [...state.oe.before.normal], gaikaku: [...state.oe.before.gaikaku] };
+  next[kind].splice(i, 1);
+  const result = await saveOrganizations(next, `「${name}」を削除しました。`);
+  if (result === 'error') return;
+  closeOrgSheet();
+}
+
+// 並べかえ
+function moveOrg(act, kind, i) {
   const list = state.oe[kind];
   if (act === 'up' && i > 0) [list[i - 1], list[i]] = [list[i], list[i - 1]];
   if (act === 'down' && i < list.length - 1) [list[i], list[i + 1]] = [list[i + 1], list[i]];
-  if (act === 'move') state.oe[kind === 'normal' ? 'gaikaku' : 'normal'].push(list.splice(i, 1)[0]);
-  if (act === 'del') list.splice(i, 1);
   renderOrgEditor();
 }
-function addOrg(kind) {
-  const input = $(`oe-new-${kind}`);
-  const name = input.value.trim();
-  if (!name) { showToast('追加する名前を入れてください。'); input.focus(); return; }
-  state.oe[kind].push(name);
-  input.value = '';
+function startSort() {
+  state.oeSorting = true;
   renderOrgEditor();
 }
-async function saveOrganizations() {
-  const oe = state.oe;
+function cancelSort() {
+  setOrgEditor(state.oe.before);
+  state.oeSorting = false;
+  renderOrgEditor();
+}
+async function saveSort() {
+  const { normal, gaikaku, before } = state.oe;
+  if (JSON.stringify([normal, gaikaku]) === JSON.stringify([before.normal, before.gaikaku])) { cancelSort(); return; }
+  const result = await saveOrganizations({ normal, gaikaku }, '並べかえを保存しました。');
+  if (result === 'error') return;  // 並べた順のまま、もう一度保存できるようにする
+  state.oeSorting = false;
+  renderOrgEditor();
+}
+
+/**
+ * 団体の一覧を保存する。'saved'（保存できた）・'conflict'（先に修正されていたので、最新の一覧に入れ替えた）・'error' を返す。
+ * 保存できなかった理由は、修正する画面が開いていればその中に、そうでなければお知らせで出す。
+ */
+async function saveOrganizations(next, doneMessage) {
   showLoading('保存しています…');
   let res;
   try {
-    res = await apiPost({ api: 'saveOrganizations', normal: oe.normal, gaikaku: oe.gaikaku, before: oe.before });
+    res = await apiPost({ api: 'saveOrganizations', normal: next.normal, gaikaku: next.gaikaku, before: state.oe.before });
   } catch (e) {
     hideLoading();
-    updateOrgStatus(e.message);
-    return;
+    if (state.oeSheet && !$('oe-sheet-overlay').classList.contains('hidden')) showOrgSheetError(e.message); else showNotice(e.message);
+    return 'error';
   }
   hideLoading();
   setOrgEditor(res.list);
+  state.oeSorting = false;
   renderOrgEditor();
+  renderOrgEntry();
   if (res.conflict) {
-    showNotice('保存できませんでした。\nほかの担当者か、スプレッドシートで、団体の一覧が先に直されていました。\n最新の一覧に入れ替えたので、もう一度直してから保存してください。');
-    return;
+    showNotice('保存できませんでした。\nほかの担当者か、スプレッドシートで、団体の一覧が先に修正されていました。\n最新の一覧に入れ替えたので、もう一度修正してください。');
+    return 'conflict';
   }
   // 予約するタブの選択肢も、新しい一覧にする
   state.config.organizations = res.organizations;
   state.config.gaikakuOrganizations = res.gaikakuOrganizations;
   renderDetail();
-  showToast('保存しました。\n予約の画面に、すぐに出ます。');
+  showToast(`${doneMessage}\n予約の画面に、すぐに出ます。`);
+  return 'saved';
 }
 
 // ===== タブ =====
@@ -2084,6 +2203,8 @@ async function switchTab(tab) {
     renderCalendar();
     if (state.date) renderSlots();
   }
+  // 見えていない画面では幅が測れないため、タブを出したあとに、もう一度カレンダーの並べ方を合わせる
+  fitCalendars();
 }
 
 // ===== イベント =====
@@ -2103,22 +2224,26 @@ function bindEvents() {
   $('ar-copy').onclick = copyAdminReport;
   $('ar-unreported').onclick = e => { const b = e.target.closest('[data-report]'); if (b) openReport(b.dataset.report); };
   $('admin-sheet').onclick = openSpreadsheet;
-  $('org-editor').onclick = e => {
-    const b = e.target.closest('[data-oe]');
-    if (b) { editOrg(b.dataset.oe, b.dataset.kind, Number(b.dataset.i)); return; }
+  $('oe-open').onclick = openOrgScreen;
+  $('oe-close').onclick = closeOrgScreen;
+  $('org-screen').onclick = e => {
+    const edit = e.target.closest('[data-oe-edit]');
+    if (edit) return openOrgSheet(edit.dataset.oeEdit, +edit.dataset.i);
     const add = e.target.closest('[data-oe-add]');
-    if (add) addOrg(add.dataset.oeAdd);
+    if (add) return openOrgSheet(add.dataset.oeAdd, null);
+    const b = e.target.closest('[data-oe]');
+    if (b) moveOrg(b.dataset.oe, b.dataset.kind, +b.dataset.i);
   };
-  $('org-editor').oninput = e => {
-    const input = e.target.closest('[data-oe-name]');
-    if (!input) return;
-    state.oe[input.dataset.oeName][Number(input.dataset.i)] = input.value;
-    updateOrgStatus();
-  };
-  OE_KINDS.forEach(kind => {
-    $(`oe-new-${kind}`).onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addOrg(kind); } };
-  });
-  $('oe-save').onclick = saveOrganizations;
+  $('oe-sort').onclick = startSort;
+  $('oe-sort-save').onclick = saveSort;
+  $('oe-sort-cancel').onclick = cancelSort;
+  $('oe-kinds').onclick = e => { const b = e.target.closest('[data-oe-kind]'); if (b) { state.oeSheet.newKind = b.dataset.oeKind; renderOrgKinds(); } };
+  $('oe-name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submitOrgSheet(); } };
+  $('oe-ok').onclick = submitOrgSheet;
+  $('oe-cancel').onclick = closeOrgSheet;
+  $('oe-del').onclick = askDeleteOrg;
+  $('oe-del-yes').onclick = deleteOrg;
+  $('oe-del-no').onclick = () => $('oe-del-overlay').classList.add('hidden');
   $('vc-prev').onclick = () => changeVcMonth(-1);
   $('vc-next').onclick = () => changeVcMonth(1);
   $('vc-grid').onclick = e => { const b = e.target.closest('[data-vcdate]'); if (b && !b.disabled) selectVcDate(b.dataset.vcdate); };

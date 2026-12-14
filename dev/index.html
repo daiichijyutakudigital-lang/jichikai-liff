@@ -2420,8 +2420,13 @@ async function main() {
     if (params.has('check')) {
       const checkId = params.get('check');
       const target = (state.listItems || []).find(r => r.id === checkId);
+      const { today, nowTime } = state.rules;
       if (target && target.canReport) openCheck(target);
       else if (target && target.checkReported) showNotice('この予約の退出チェックは、報告済みです。');
+      // 予約の LINE のボタンを、利用の時刻より前に押したとき：いつから報告できるかを知らせる
+      else if (target && (target.date > today || (target.date === today && target.start > nowTime)))
+        showNotice(`この予約の退出チェックは、\n${dispDate(target.date)} ${dispTime(target.start)}から報告できます。\n\n当日のお帰りの前に、もう一度このボタンを押してください。`);
+      else if (target) showNotice('この予約の退出チェックの受付は終わりました。\n\n退出チェックは、利用日の当日だけ報告できます。');
       else openCheckSelector();
     }
     if (params.has('report')) {

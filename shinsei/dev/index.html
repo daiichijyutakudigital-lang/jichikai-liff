@@ -137,10 +137,10 @@ function bindSelect(path, label, options, { blank = true, req = false } = {}) {
   return `<label>${lt(label, req)}<select data-bind="${path}">${blank ? '<option value=""></option>' : ''}${options.map(o => { const [val, text] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}" ${v === val ? 'selected' : ''}>${esc(text)}</option>`; }).join('')}</select></label>`;
 }
 function personFields(path, { rel = true } = {}) {
-  return `${bindText(path + '.name', '氏名（漢字）', { ph: '例：佐藤 健', req: path === 'head' })}${bindText(path + '.kana', 'フリガナ', { ph: '例：サトウ ケン' })}
-    <div class="row">${bindText(path + '.birth', '生年月日', { type: 'date' })}${bindSelect(path + '.sex', '性別', ['男', '女'])}</div>
+  return `${bindText(path + '.name', '氏名（漢字）', { ph: '例：佐藤 健', req: true })}${bindText(path + '.kana', 'フリガナ', { ph: '例：サトウ ケン', req: true })}
+    <div class="row">${bindText(path + '.birth', '生年月日', { type: 'date', req: true })}${bindSelect(path + '.sex', '性別', ['男', '女'], { req: true })}</div>
     ${rel ? bindText(path + '.rel', '世帯主との続柄', { ph: '例：妻、長男' }) : ''}
-    ${bindSelect(path + '.support', '災害のときの支援', [['不要', '支援は不要'], ['必要', '支援が必要']])}`;
+    ${bindSelect(path + '.support', '災害のときの支援', [['不要', '支援は不要'], ['必要', '支援が必要']], { req: true })}`;
 }
 function addressFields() {
   const hans = S.d.ku ? Array.from({ length: CLASS_COUNTS[S.d.ku] }, (_, i) => String(i + 1)) : [];
@@ -152,8 +152,8 @@ function addressFields() {
 function filerFields() {
   return `<div class="card"><h2>届け出る人</h2>
     ${bindText('filer', 'お名前', { ph: '例：佐藤 健', req: true })}
-    ${bindSelect('filerRel', 'その世帯との関係', ['本人', '同居の家族', '離れて住む家族', 'その他'], { blank: false })}
-    ${bindText('contactPhone', '連絡のつく電話番号', { type: 'tel', ph: '例：090-0000-0000', hint: '確認のお電話をすることがあります' })}</div>`;
+    ${bindSelect('filerRel', 'その世帯との関係', ['本人', '同居の家族', '離れて住む家族', 'その他'], { blank: false, req: true })}
+    ${bindText('contactPhone', '連絡のつく電話番号', { type: 'tel', ph: '例：090-0000-0000', hint: '確認のお電話をすることがあります', req: true })}</div>`;
 }
 function namesFields() {
   if (S.d.scope !== 'part') return '';
@@ -165,12 +165,12 @@ function viewForm() {
   let body = '';
   if (k === '入会') {
     body = `${addressFields()}
-      <div class="card"><h2>電話番号</h2>${bindText('phone', '世帯を代表する電話番号', { type: 'tel', ph: '例：04-7100-0000' })}</div>
+      <div class="card"><h2>電話番号</h2>${bindText('phone', '世帯を代表する電話番号', { type: 'tel', ph: '例：04-7100-0000', req: true })}</div>
       <div class="card"><h2>世帯主</h2>${personFields('head', { rel: false })}</div>
       ${d.members.map((p, i) => `<div class="card"><h2>同居の家族 ${i + 1}人目</h2>${personFields(`members.${i}`)}<button class="btn plain" data-action="remove-member" data-i="${i}">この人を消す</button></div>`).join('')}
       <button class="btn add" data-action="add-member">＋ 同居の家族を足す</button>
       <div class="card"><h2>自治会費の引落口座（ゆうちょ銀行）</h2>
-        ${bindText('holder', '口座の名義人', { ph: '例：佐藤 健' })}${bindText('holderRel', '世帯主との続柄', { ph: '例：本人' })}
+        ${bindText('holder', '口座の名義人', { ph: '例：佐藤 健', req: true })}${bindText('holderRel', '世帯主との続柄', { ph: '例：本人', req: true })}
         <p class="hint">口座番号はここには書きません。引き落としの用紙を、班長からお渡しします。</p></div>
       ${[0, 1].map(i => `<div class="card"><h2>緊急連絡先 ${i + 1}${i ? '（なくてもかまいません）' : ''}</h2>
         ${bindText(`emergency.${i}.name`, '氏名')}${bindText(`emergency.${i}.kana`, 'フリガナ')}
@@ -232,12 +232,31 @@ document.addEventListener('click', async ev => {
   if (a === 'close') { if (liff.isInClient()) liff.closeWindow(); else { S = { step: 'kind', kind: '', d: null, result: null }; render(); } }
   if (a === 'send') return send();
 });
+// 電話番号は、数字が10けたか11けた
+const isPhone = v => /^\d{10,11}$/.test(String(v || '').normalize('NFKC').replace(/[^\d]/g, ''));
+function personProblem(p, who) {
+  if (!p.name.trim()) return `${who}の氏名（漢字）を入れてください。`;
+  if (!p.kana.trim()) return `${who}のフリガナを入れてください。`;
+  if (!p.birth) return `${who}の生年月日を入れてください。`;
+  if (!p.sex) return `${who}の性別を選んでください。`;
+  if (!p.support) return `${who}の、災害のときの支援を選んでください。`;
+  return '';
+}
 function check() {
   const d = S.d;
   if (!d.filer.trim()) return '届け出る人のお名前を入れてください。';
+  if (!d.filerRel) return '届け出る人と、その世帯との関係を選んでください。';
+  if (!isPhone(d.contactPhone)) return '届け出る人の、連絡のつく電話番号を入れてください（例：090-0000-0000）。';
   if (!d.ku || !d.han) return 'お住まいの区と班を選んでください。';
   if (!/^\d{1,5}\s*[-－ー−]\s*\d{1,4}$/.test(d.addr.normalize('NFKC').trim())) return '番地を「1411-12」のように入れてください。';
-  if (S.kind === '入会' && !d.head.name.trim()) return '世帯主のお名前を入れてください。';
+  if (S.kind === '入会') {
+    if (!isPhone(d.phone)) return '世帯を代表する電話番号を入れてください（例：04-7100-0000）。';
+    const p1 = personProblem(d.head, '世帯主');
+    if (p1) return p1;
+    for (let i = 0; i < d.members.length; i++) { const p2 = personProblem(d.members[i], `同居の家族 ${i + 1}人目`); if (p2) return p2; }
+    if (!d.holder.trim()) return '自治会費の引落口座の、名義人を入れてください。';
+    if (!d.holderRel.trim()) return '口座の名義人の、世帯主との続柄を入れてください。';
+  }
   if (S.kind !== '入会' && d.scope === 'part' && !d.names.some(n => n.trim())) return '退会する人のお名前を入れてください。';
   if (S.kind === '退会' && !d.reason) return '退会の理由を選んでください。';
   if (!d.consent) return '個人情報の扱いに「同意します」の印を付けてください。';
@@ -249,7 +268,7 @@ async function send() {
   showError('');
   $('loading').classList.remove('hidden');
   try {
-    const data = { ...S.d, names: (S.d.names || []).filter(n => n.trim()), members: (S.d.members || []).filter(p => p.name.trim()) };
+    const data = { ...S.d, names: (S.d.names || []).filter(n => n.trim()), members: S.d.members || [] };
     S.result = await api({ api: 'apply', kind: S.kind, data });
     S.step = 'done'; S.d = null;  // 送ったら、入れた内容は捨てる
     render(); window.scrollTo(0, 0);

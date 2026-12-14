@@ -22,10 +22,10 @@
     --bg: #F6F6F2;
     --card: #FFFFFF;
     --text: #1F2933;
-    --muted: #5B6670;
+    --muted: #48525A;  /* 説明文の灰色。屋外や画面を暗くしたときも読めるよう濃いめ */
     --line: #D3D8D4;
     --busy-bg: #ECEDEC;
-    --busy-text: #8A9095;
+    --busy-text: #737A80;
     --alert: #B3261E;
     --alert-soft: #FCEBEA;
     --sun: #C0392B;
@@ -46,7 +46,7 @@
     font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
     font-size: 1.0588rem;
     line-height: 1.6;
-    padding-bottom: calc(110px + env(safe-area-inset-bottom));
+    padding-bottom: calc(110px + env(safe-area-inset-bottom));  /* 下の帯が出ているときは、帯の高さに合わせて広げる（updateProgress） */
   }
   button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   button:disabled { cursor: default; }
@@ -58,14 +58,14 @@
     background: var(--theme);
     color: #fff;
     padding: 14px 16px;
-    font-size: 1.1765rem;
+    font-size: min(1.1765rem, 26px);  /* 文字を大きくしても1行に入るように上限をつける */
     font-weight: 700;
     text-align: center;
     letter-spacing: 0.05em;
   }
   .tabs { display: flex; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
   .tab {
-    flex: 1; border: 0; background: none; padding: 14px 4px; font-size: 0.9412rem; line-height: 1.3; font-weight: 700; color: var(--muted);
+    flex: 1; border: 0; background: none; padding: 14px 4px; font-size: min(0.9412rem, 21px); /* 画面の上に残り続けるので、大きくなりすぎないようにする */ line-height: 1.3; font-weight: 700; color: var(--muted);
     border-bottom: 4px solid transparent;
     word-break: keep-all; /* 文字を大きくして折り返すときも、<wbr> の位置でだけ行を変える */
   }
@@ -123,36 +123,68 @@
   .cal-day.pending { opacity: 0.5; }
   .cal-day.selected { background: var(--theme); border-color: var(--theme); }
   .cal-day.selected .d, .cal-day.selected .m { color: #fff; }
-  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 0.8824rem; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 0.9412rem; color: var(--muted); }
   .legend b { font-size: 0.9412rem; }
   .cal-loading { text-align: center; color: var(--muted); padding: 8px 0 0; font-size: 0.9412rem; }
 
+  /* 1行に30分の枠を2つ（○:00〜 と ○:30〜）。マスの中に時刻があるので、左の「○時」の列は置かない（文字を大きくしても入るように） */
+  .dt { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 6px; align-items: stretch; }
+  .dt-g { grid-column: 1 / -1; font-weight: 700; color: var(--muted); font-size: 0.9412rem; margin-top: 8px; }
+  /* 空きは薄い緑、予約ありは濃い灰色。色の明るさも変えて、ひと目で分かるようにする */
+  .dt-c { min-height: 52px; min-width: 0; padding: 2px 4px; border: 1px solid #B9D3C4; border-radius: 10px; background: var(--theme-soft); color: var(--text);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 1.0588rem; font-weight: 700; line-height: 1.2; text-align: center; }
+  .dt-c .s { font-size: 0.9412rem; color: var(--theme); }
+  .dt-c.busy { background: #8E979B; border-color: #8E979B; color: #fff; font-weight: 400; }
+  .dt-c.busy .s { color: #fff; }
+  .dt-c.past { background: #F1F1EE; border-color: #F1F1EE; color: var(--busy-text); font-weight: 400; }
+  .dt-c.past .s { color: var(--busy-text); }
+  .dt-c.picked { background: var(--pick); border-color: var(--pick); color: #3D2A00; }
+  .dt-c.picked .s { color: #3D2A00; }
+  /* 選んだ枠のすぐ前・すぐ後ろの空き：次に選べる枠 */
+  .dt-c.next { background: #fff; border: 2px solid var(--theme); }
+  /* 選んだ枠と離れた空き：選べない */
+  .dt-c.apart { background: #fff; border: 1px dashed #BFC6C2; color: var(--busy-text); font-weight: 400; }
+  .dt-c.apart .s { color: var(--busy-text); }
+  .dt-empty { visibility: hidden; }
+  .lg-box { display: inline-flex; align-items: center; justify-content: center; width: 2em; height: 1.4em; border-radius: 4px; vertical-align: middle; margin-right: 2px; }
+  .nw { white-space: nowrap; display: inline-block; }
+
   /* 時間 */
   .slot-group { grid-column: 1 / -1; font-weight: 700; color: var(--muted); font-size: 0.9412rem; margin-top: 6px; }
-  .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  /* 始まりの時間は1行に4つ、終わりの時間は3つ。文字を大きくしたときは、入る数に自動で減らす */
+  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.3em, 1fr)); gap: 8px; }
+  .slots.ends { grid-template-columns: repeat(auto-fill, minmax(6.2em, 1fr)); }
+  .start-chip { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; background: var(--theme-soft); border-radius: 10px; padding: 10px 12px; }
+  .start-chip .k { font-size: 0.9412rem; color: var(--theme); font-weight: 700; }
+  .start-chip .v { font-size: 1.4118rem; font-weight: 700; line-height: 1.3; }
+  .start-chip .grow { flex: 1; }
+  .slot-note { grid-column: 1 / -1; margin: 6px 0 0; font-weight: 700; }
+  .slot-note.limit { margin: 0; font-weight: 400; color: var(--muted); font-size: 0.9412rem; }
   .slot {
     border: 2px solid var(--theme); background: #fff; border-radius: 10px; min-height: 60px; padding: 6px 4px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.25;
   }
-  .slot .t { font-size: 1.0588rem; font-weight: 700; }
+  .slot .t { font-size: 1.0588rem; font-weight: 700; white-space: nowrap; }
   .slot .s { font-size: 0.8235rem; color: var(--theme); font-weight: 700; }
   .slot.busy, .slot.past { border-color: var(--busy-bg); background: var(--busy-bg); }
   .slot.busy .t, .slot.past .t { color: var(--busy-text); font-weight: 400; }
   .slot.busy .s, .slot.past .s { color: var(--busy-text); }
   .slot.picked { background: var(--pick); border-color: var(--pick); }
   .slot.picked .s { color: #3D2A00; }
-  .slot.addable { border-style: dashed; background: var(--theme-soft); }
-  .slot.far { opacity: 0.5; }
   .toast {
     position: fixed; left: 16px; right: 16px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 15;
     max-width: 528px; margin: 0 auto; background: #2B2B2B; color: #fff; border-radius: 12px; padding: 14px 16px;
     font-size: 1rem; font-weight: 700; white-space: pre-line; box-shadow: 0 4px 12px rgba(0,0,0,0.25);
   }
+  /* 下の帯の「選んだ時間」。文字を大きくしても帯が画面をふさがないよう、文字に上限をつける */
   .time-result {
-    margin-top: 14px; padding: 14px; border-radius: 10px; background: var(--theme-soft);
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--pick-soft); border: 2px solid var(--pick);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
   }
-  .time-result .big { font-size: 1.2353rem; font-weight: 700; }
+  .time-result .tr-l { flex: 1; min-width: 0; }
+  .time-result .k { font-size: min(0.9412rem, 19px); font-weight: 700; color: #3D2A00; line-height: 1.35; }
+  .time-result .big { font-size: min(1.1765rem, 24px); font-weight: 700; line-height: 1.3; }
+  .time-result .btn-small { flex: none; font-size: min(0.9412rem, 20px); }
 
   /* 選択肢ボタン */
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -164,7 +196,7 @@
   .choice[aria-pressed="true"] { border-color: var(--theme); background: var(--theme); color: #fff; }
   .field { margin-top: 16px; }
   .field > label, .field > .label { display: block; font-weight: 700; margin-bottom: 6px; }
-  .field .hint { font-size: 0.8824rem; color: var(--muted); margin: -2px 0 6px; }
+  .field .hint { font-size: 0.9412rem; color: var(--muted); margin: -2px 0 6px; }
   .text-input {
     width: 100%; border: 2px solid var(--line); border-radius: 10px; padding: 12px; font-size: 1.0588rem; background: #fff; min-height: 52px;
   }
@@ -192,7 +224,7 @@
   .rd[aria-pressed="false"] .s { color: var(--muted); }
   .rd:disabled { background: var(--busy-bg); border-color: var(--busy-bg); color: var(--busy-text); }
   .repeat-count { margin: 10px 0 0; font-size: 1.0588rem; font-weight: 700; color: var(--theme); }
-  .res-series { display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 999px; background: var(--theme-soft); color: var(--theme); font-weight: 700; font-size: 0.8824rem; }
+  .res-series { display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 999px; background: var(--theme-soft); color: var(--theme); font-weight: 700; font-size: 0.9412rem; }
 
   /* 下部の確定ボタン */
   .submit-bar {
@@ -200,7 +232,15 @@
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 10;
   }
   .submit-bar .inner { max-width: 560px; margin: 0 auto; }
-  .submit-msg { color: var(--alert); font-weight: 700; font-size: 0.9412rem; margin: 0 0 8px; }
+  .submit-msg { color: var(--alert); font-weight: 700; font-size: min(1.0588rem, 22px); line-height: 1.4; margin: 0 0 8px; }
+  /* 画面の下に残り続ける帯は、文字を大きくしても画面をふさがないよう上限をつける */
+  .submit-bar .btn-primary { font-size: min(1.1765rem, 24px); }
+  /* 入力が足りない欄：赤い枠で囲み、欄のすぐ上に理由を出す */
+  /* 画面を動かして見せるとき、上に残るタブの下に隠れないようにする */
+  .field, .step { scroll-margin-top: 110px; }
+  .field.missing, .step.missing { outline: 3px solid var(--alert); outline-offset: 4px; border-radius: 10px; }
+  .field-err { display: flex; gap: 8px; align-items: flex-start; background: var(--alert-soft); color: var(--alert); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; font-weight: 700; font-size: 1.0588rem; line-height: 1.5; }
+  .field-err::before { content: "！"; flex: none; }
   .btn-primary {
     width: 100%; border: 0; border-radius: 12px; background: var(--theme); color: #fff; font-size: 1.1765rem; font-weight: 700;
     min-height: 60px; padding: 10px;
@@ -231,6 +271,9 @@
   .notice-sheet { border-radius: 18px; margin: 0 16px; max-width: 480px; }
   #notice-text { font-size: 1.1765rem; font-weight: 700; white-space: pre-line; margin: 8px 0 20px; line-height: 1.6; }
 
+  .done-next { background: var(--card); border-radius: 12px; padding: 12px 14px; margin: 14px 0 16px; line-height: 1.6; }
+  .done-next ul { margin: 6px 0 0; padding-left: 1.2em; }
+  .done-next li + li { margin-top: 4px; }
   .full-screen { position: fixed; inset: 0; background: var(--bg); z-index: 30; overflow-y: auto; }
   .full-screen .inner { max-width: 560px; margin: 0 auto; padding: 32px 16px; }
   .done-mark {
@@ -247,6 +290,8 @@
 
   /* 予約一覧 */
   .res-card { background: var(--card); border-radius: 14px; margin-top: 14px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+  .res-open { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .res-open .res-more { display: inline-block; margin-top: 8px; color: var(--theme); font-weight: 700; text-decoration: underline; }
   .res-date { font-size: 1.1765rem; font-weight: 700; }
   .res-time { font-size: 1.1765rem; font-weight: 700; color: var(--theme); }
   .res-meta { color: var(--muted); font-size: 1rem; margin-top: 4px; }
@@ -273,7 +318,7 @@
   .check-item[aria-pressed="true"] { border-color: var(--theme); background: var(--theme-soft); }
   .check-item[aria-pressed="true"] .box { background: var(--theme); }
   .check-item .txt { font-size: 1.0588rem; font-weight: 700; line-height: 1.5; }
-  .check-item small { display: block; color: var(--muted); font-size: 0.8824rem; font-weight: 400; margin-top: 2px; }
+  .check-item small { display: block; color: var(--muted); font-size: 0.9412rem; font-weight: 400; margin-top: 2px; }
   .check-item.missing, .check-question.missing { outline: 3px solid var(--alert); outline-offset: 2px; border-radius: 12px; }
   .check-question { margin-top: 18px; }
   .check-question .q { font-weight: 700; margin-bottom: 6px; }
@@ -309,7 +354,7 @@
   .tl-row.busy { background: var(--pick-soft); border-left: 6px solid var(--pick); }
   /* 管理者だけ: 予約の行を押すと退出チェックの報告を開く */
   button.tl-row { width: 100%; text-align: left; border-top: 0; border-right: 0; border-bottom: 0; font: inherit; color: inherit; cursor: pointer; }
-  .tl-row .tl-status { margin-left: auto; flex: none; font-size: 0.8824rem; font-weight: 700; }
+  .tl-row .tl-status { margin-left: auto; flex: none; font-size: 0.9412rem; font-weight: 700; }
   .tl-status.reported { color: var(--theme); }
   .tl-status.unreported { color: var(--alert); }
 
@@ -353,7 +398,7 @@
 </head>
 <body>
 
-<header class="app-header">第一住宅自治会館の予約</header>
+<header class="app-header">第一住宅<wbr>自治会館の<wbr>予約</header>
 <nav class="tabs" role="tablist">
   <button class="tab" role="tab" id="tab-reserve" aria-selected="true">予約<wbr>する</button>
   <button class="tab" role="tab" id="tab-calendar" aria-selected="false">空き<wbr>カレンダー</button>
@@ -388,15 +433,8 @@
 
     <div class="step hidden" id="step-time">
       <h2><span class="num">2</span>時間を選ぶ</h2>
-      <p class="guide strong" id="time-guide"></p>
-      <div class="slots" id="slots"></div>
-      <div class="time-result hidden" id="time-result">
-        <div>
-          <div style="font-size:0.8824rem;color:var(--muted)" id="time-result-date"></div>
-          <div class="big" id="time-result-text"></div>
-        </div>
-        <button class="btn-small" id="time-reset">選び直す</button>
-      </div>
+      <p class="guide strong" id="time-guide" style="white-space:pre-line"></p>
+      <div class="dt" id="slots"></div>
       <div class="repeat hidden" id="repeat-block">
         <label class="check-row">
           <input type="checkbox" id="repeat">
@@ -411,7 +449,7 @@
     </div>
 
     <div class="step hidden" id="step-detail">
-      <h2><span class="num">3</span>使い方を入力</h2>
+      <h2><span class="num">3</span>どの団体が、何に使うか</h2>
       <div class="field" style="margin-top:0">
         <div class="label">使う団体</div>
         <div class="choices" id="org-choices"></div>
@@ -498,7 +536,7 @@
   <!-- ===== 空きカレンダー（全員の予約状況） ===== -->
   <section id="view-calendar" class="hidden">
     <div class="step">
-      <p class="guide" style="margin-bottom:10px">日にちを押すと、その日の予約が見られます。</p>
+      <p class="guide" style="margin-bottom:10px">いつ、どの団体が使うかを見るカレンダーです。日にちを押すと、その日の予約が見られます。空いている日は、そこから予約もできます。</p>
       <div class="cal-nav">
         <button id="vc-prev" aria-label="前の月">‹ 前の月</button>
         <div class="cal-title" id="vc-title"></div>
@@ -509,7 +547,7 @@
       <div class="legend">
         <span><b style="color:var(--theme)">○</b> 予約なし</span>
         <span><b style="color:#B7791F">2件</b> 予約の数</span>
-        <span><b style="color:var(--busy-text)">満</b> 1日うまっている</span>
+        <span><b style="color:var(--busy-text)">×</b> 1日うまっている</span>
       </div>
     </div>
     <div class="step hidden" id="vc-day">
@@ -570,6 +608,14 @@
 
 <div class="submit-bar hidden" id="submit-bar">
   <div class="inner">
+    <!-- 選んだ時間：枠を1つ以上選ぶと、画面のいちばん下に出し続ける -->
+    <div class="time-result hidden" id="time-result">
+      <div class="tr-l">
+        <div class="k"><span class="nw" id="time-result-count"></span>　<span class="nw" id="time-result-date"></span></div>
+        <div class="big" id="time-result-text"></div>
+      </div>
+      <button class="btn-small" id="time-reset">選び直す</button>
+    </div>
     <p class="submit-msg hidden" id="submit-msg"></p>
     <button class="btn-primary" id="btn-confirm">入力した内容を確認する</button>
   </div>
@@ -679,9 +725,17 @@
     <h2 class="center" id="done-title" style="margin:0 0 4px;font-size:1.4118rem">予約が完了しました</h2>
     <p class="center" style="margin:0;color:var(--muted)">LINEのトークにも内容をお送りしました。</p>
     <table class="summary" id="done-table" style="margin-top:16px"></table>
-    <p style="font-size:1rem">当日はスマートロックの暗証番号でご入場ください。</p>
-    <button class="btn-primary" id="btn-close">閉じる</button>
-    <button class="btn-secondary" id="btn-again">予約画面に戻る</button>
+    <div class="done-next">
+      <b>このあとのこと</b>
+      <ul>
+        <li>当日は、スマートロックの暗証番号で入ってください。</li>
+        <li>使い終わったら、「自分の予約」から<b>退出チェック</b>を報告してください。</li>
+        <li>日にちや時間を変えるとき、取り消すときも「自分の予約」からできます。</li>
+      </ul>
+    </div>
+    <button class="btn-primary" id="btn-close">閉じて LINE に戻る</button>
+    <button class="btn-secondary" id="btn-mylist">自分の予約を見る</button>
+    <button class="btn-secondary" id="btn-again">続けて予約する</button>
   </div>
 </div>
 
@@ -754,24 +808,49 @@ const state = {
 };
 
 // ===== API =====
+// 電波が悪いときは、スマホが英語のエラー（Load failed / Failed to fetch など）を出すため、日本語に置き換える
+const NETWORK_ERROR_MESSAGE = '通信できませんでした。\n電波の良いところで、もう一度お試しください。';
+// 予約・変更・取り消しの途中で通信が切れたときは、終わったかどうかが分からないため、確かめ方も伝える
+const NETWORK_ERROR_AFTER_SEND = '\n\n予約が済んだかどうかは、「自分の予約」でお確かめください。';
+// 画面を開いたまま長く置くと、LINE のログインの確認が切れて先に進めなくなる
+const LOGIN_EXPIRED_MESSAGE = '画面を開いてから時間がたったため、続けられません。\nお手数ですが、この画面を閉じて、もう一度開いてください。';
+const SENDING_APIS = ['reserve', 'modify', 'cancel'];
 async function parseResponse(res) {
   let json;
-  try { json = await res.json(); } catch (e) { throw new Error('通信に失敗しました。\n電波の良いところで、もう一度お試しください。'); }
-  if (!json.ok) throw new Error(json.message || 'エラーが発生しました。');
+  try { json = await res.json(); } catch (e) { throw new Error(NETWORK_ERROR_MESSAGE); }
+  if (!json.ok) throw new Error(json.message || 'うまくいきませんでした。\nもう一度お試しください。');
   return json;
 }
 async function apiGet(params) {
-  const res = await fetch(CONFIG.API_URL + '?' + new URLSearchParams(params));
+  let res;
+  try { res = await fetch(CONFIG.API_URL + '?' + new URLSearchParams(params)); } catch (e) { throw new Error(NETWORK_ERROR_MESSAGE); }
   return parseResponse(res);
 }
+function loginExpired() {
+  const t = liff.getDecodedIDToken && liff.getDecodedIDToken();
+  return Boolean(t && t.exp && t.exp * 1000 < Date.now());
+}
 async function apiPost(body) {
-  const res = await fetch(CONFIG.API_URL, {
-    method: 'POST',
-    // text/plain にすると事前確認（CORSプリフライト）が不要になり、Apps Script で受け取れる
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ ...body, idToken: liff.getIDToken() }),
-  });
-  return parseResponse(res);
+  if (loginExpired()) throw new Error(LOGIN_EXPIRED_MESSAGE);
+  let res;
+  try {
+    res = await fetch(CONFIG.API_URL, {
+      method: 'POST',
+      // text/plain にすると事前確認（CORSプリフライト）が不要になり、Apps Script で受け取れる
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ ...body, idToken: liff.getIDToken() }),
+    });
+  } catch (e) {
+    throw new Error(NETWORK_ERROR_MESSAGE + (SENDING_APIS.includes(body.api) ? NETWORK_ERROR_AFTER_SEND : ''));
+  }
+  try {
+    return await parseResponse(res);
+  } catch (e) {
+    if (e.message === NETWORK_ERROR_MESSAGE && SENDING_APIS.includes(body.api)) throw new Error(e.message + NETWORK_ERROR_AFTER_SEND);
+    // サーバーでログインの確認に失敗したときも、同じ言い方にそろえる
+    if (/ログイン情報が確認できませんでした/.test(e.message)) throw new Error(LOGIN_EXPIRED_MESSAGE);
+    throw e;
+  }
 }
 
 // ===== 共通 =====
@@ -811,7 +890,9 @@ function showToast(text) {
   $('toast').textContent = text;
   $('toast').classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 4000);
+  // 読み終わる前に消えないよう、長めに出す（押すとすぐ消える）
+  toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 8000);
+  $('toast').onclick = () => { clearTimeout(toastTimer); $('toast').classList.add('hidden'); };
 }
 
 // ===== 時間枠 =====
@@ -862,6 +943,7 @@ function shiftMonth(month, diff) {
   const d = new Date(y, m - 1 + diff, 1);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
+// ===== 1. 1週間の表（日にちと時間） =====
 async function changeMonth(diff) {
   const next = shiftMonth(state.viewMonth, diff);
   state.viewMonth = next;
@@ -907,42 +989,79 @@ function selectDate(date) {
 
 // ===== 2. 時間 =====
 function resetTime() { state.startIdx = null; state.endIdx = null; }
+function groupOf(slot) { const h = toMin(slot.start) / 60; return h < 12 ? '午前' : h < 18 ? '午後' : '夜'; }
+/**
+ * 選んだ日の時間の表。30分の枠を1行に2つ並べる（○:00〜 と ○:30〜）。
+ * 枠は1回押すと1つ選ばれ、選んだ枠のすぐ前・すぐ後ろの空き枠だけ続けて選べる（tapSlot）。
+ */
+function slotLabel(slot) { return `${esc(dispTime(slot.start))}<wbr>〜${esc(dispTime(slot.end))}`; }
 function renderSlots() {
   const date = state.date;
   const { startIdx, endIdx } = state;
-  const hasRange = startIdx !== null;
-  let html = '';
-  let lastGroup = '';
+  const has = startIdx !== null && endIdx !== null;
+  let html = '', lastGroup = '', lastHour = -1;
   state.slots.forEach((slot, i) => {
-    const h = toMin(slot.start) / 60;
-    const group = h < 12 ? '午前' : h < 18 ? '午後' : '夜';
-    if (group !== lastGroup) { html += `<div class="slot-group">${group}</div>`; lastGroup = group; }
+    const group = groupOf(slot);
+    const hour = Math.floor(toMin(slot.start) / 60);
+    if (group !== lastGroup) { html += `<div class="dt-g">${group}</div>`; lastGroup = group; }
+    if (hour !== lastHour) {
+      // 30分から始まる時間帯（9:30 開館など）は、左のマスをあけて右に置く
+      if (toMin(slot.start) % 60) html += '<div class="dt-empty"></div>';
+      lastHour = hour;
+    }
     const status = slotStatus(date, slot);
-    const picked = hasRange && i >= startIdx && i <= endIdx;
-    const addable = hasRange && status === 'free' && (i === startIdx - 1 || i === endIdx + 1);
-    const far = hasRange && status === 'free' && !picked && !addable;
-    const sub = status === 'busy' ? '予約あり' : status === 'past' ? '終了' : picked ? '選択中' : addable ? '＋のばす' : '空き';
-    const cls = ['slot', status !== 'free' ? status : '', picked ? 'picked' : '', addable ? 'addable' : '', far ? 'far' : ''].join(' ');
-    html += `<button class="${cls}" data-idx="${i}" ${status === 'free' ? '' : 'disabled'} aria-pressed="${picked}" aria-label="${dispTime(slot.start)}から${dispTime(slot.end)} ${sub}">
-      <span class="t">${dispTime(slot.start)}〜${dispTime(slot.end)}</span><span class="s">${sub}</span></button>`;
+    const picked = has && i >= startIdx && i <= endIdx;
+    // 選んでいるときの空き枠は、すぐ前・すぐ後ろなら「次に選べる」、離れていれば「選べません」
+    const kind = picked ? 'picked' : status !== 'free' ? status : !has ? 'free' : (i === startIdx - 1 || i === endIdx + 1) ? 'next' : 'apart';
+    const sub = { picked: '', busy: '予約あり', past: '終了', free: '○ 空き', next: '○ 空き', apart: '選べません' }[kind];
+    const tappable = kind === 'picked' || kind === 'free' || kind === 'next';
+    html += `<button class="dt-c ${kind === 'next' || kind === 'apart' ? 'free ' + kind : kind}" data-idx="${i}" ${tappable ? '' : 'disabled'} aria-pressed="${picked}" aria-label="${dispTime(slot.start)}から${dispTime(slot.end)} ${picked ? '選択中' : sub}">
+      <span>${picked ? '✓ ' : ''}${slotLabel(slot)}</span>${sub ? `<span class="s">${sub}</span>` : ''}</button>`;
   });
   $('slots').innerHTML = html;
+  $('time-guide').textContent = !has
+    ? '使いたい時間の枠を押してください。'
+    : '続けて使う枠を押してください。\n選んだ枠と並んだ枠だけ選べます。';
 
-  $('time-guide').textContent = hasRange
-    ? '時間をのばすときは「＋のばす」を押してください。\nはしの時間を押すと外せます。'
-    : '使いたい時間を押してください（30分ごと）。\n続けて使うときは、となりの時間も押してください。';
-  $('time-guide').style.whiteSpace = 'pre-line';
-
-  if (hasRange) {
+  if (has) {
     const s = state.slots[startIdx].start, e = state.slots[endIdx].end;
+    $('time-result-count').textContent = `選んだ時間（${endIdx - startIdx + 1}枠）`;
     $('time-result-date').textContent = dispDate(date);
-    $('time-result-text').textContent = `${dispTime(s)} 〜 ${dispTime(e)}（${dispDuration(toMin(e) - toMin(s))}）`;
-    $('time-result').classList.remove('hidden');
-  } else {
-    $('time-result').classList.add('hidden');
+    $('time-result-text').innerHTML = `<span class="nw">${esc(dispTime(s))} 〜 ${esc(dispTime(e))}</span><span class="nw">（${esc(dispDuration(toMin(e) - toMin(s)))}）</span>`;
   }
+  $('time-result').classList.toggle('hidden', !has);
   renderRepeat();
   updateProgress();
+}
+/**
+ * 枠を押したとき。1回で1つ選ぶ・外す。
+ * - まだ選んでいない → その枠を選ぶ
+ * - 選んだ枠のすぐ前・すぐ後ろの空き → 足す
+ * - 選んだ枠のいちばん前・いちばん後ろ → 外す（真ん中は、外すと離れてしまうので何もしない）
+ * - 離れた枠・予約あり → 選べない（ボタンを押せなくしてある）
+ */
+function tapSlot(i) {
+  const { startIdx: s, endIdx: e } = state;
+  const free = slotStatus(state.date, state.slots[i]) === 'free';
+  if (s === null) {
+    if (free) state.startIdx = state.endIdx = i;
+  } else if (i >= s && i <= e) {
+    if (s === e) resetTime();
+    else if (i === s) state.startIdx = s + 1;
+    else if (i === e) state.endIdx = e - 1;
+    else return;
+  } else if (free && i === s - 1) {
+    state.startIdx = i;
+  } else if (free && i === e + 1) {
+    state.endIdx = i;
+  } else {
+    return;
+  }
+  renderSlots();
+  if (state.startIdx !== null) {
+    $('step-detail').classList.remove('hidden');
+    $('step-person').classList.remove('hidden');
+  }
 }
 
 // ===== 2'. 毎週の一括予約 =====
@@ -962,7 +1081,7 @@ function resetRepeat() {
 }
 // 選んだ日の翌週から、予約できる最後の日までの同じ曜日。選んだ時間に予約が入っている日は 'busy'
 function repeatCandidates() {
-  if (!state.date || state.startIdx === null) return [];
+  if (!state.date || state.startIdx === null || state.endIdx === null) return [];
   const s = state.slots[state.startIdx].start, e = state.slots[state.endIdx].end;
   const list = [];
   for (let date = addDays(state.date, 7); date <= state.rules.maxDate; date = addDays(date, 7)) {
@@ -980,7 +1099,7 @@ function selectedDates() {
 function renderRepeat() {
   const candidates = repeatCandidates();
   // 変更のときと、翌週がもう予約できる期間の外のときは出さない
-  const show = !state.modifying && state.startIdx !== null && candidates.length > 0;
+  const show = !state.modifying && state.endIdx !== null && candidates.length > 0;
   $('repeat-block').classList.toggle('hidden', !show);
   if (!show) return;
   $('repeat-label').textContent = `毎週${weekdayOf(state.date)}曜日の同じ時間で予約する`;
@@ -1003,39 +1122,6 @@ async function toggleRepeat(on) {
     try { await Promise.all(months.map(loadMonth)); } catch (e) { showNotice(e.message); }
   }
   renderRepeat();
-}
-/**
- * 時間枠を押したときの処理。選んだ枠が必ず連続するよう、
- * 何も選んでいなければ新しく選び、選んでいれば「となりを足す」か「はしを外す」だけを受け付ける。
- */
-function tapSlot(i) {
-  const { startIdx: s, endIdx: e } = state;
-  const isFirst = s === null;
-  if (isFirst) {
-    state.startIdx = state.endIdx = i;
-  } else if (i === s - 1) {
-    state.startIdx = i;
-  } else if (i === e + 1) {
-    state.endIdx = i;
-  } else if (i === s && i === e) {
-    resetTime();
-  } else if (i === s) {
-    state.startIdx = s + 1;
-  } else if (i === e) {
-    state.endIdx = e - 1;
-  } else if (i > s && i < e) {
-    showToast('まん中の時間は外せません。\n外すときは、はしの時間から押してください。');
-    return;
-  } else {
-    showToast('続いた時間だけ選べます。\n離れた時間にするときは「選び直す」を押してください。');
-    return;
-  }
-  $('toast').classList.add('hidden');
-  renderSlots();
-  if (isFirst) {
-    $('step-detail').classList.remove('hidden');
-    $('step-person').classList.remove('hidden');
-  }
 }
 
 // ===== 3. 使い方 =====
@@ -1177,7 +1263,11 @@ function collect() {
 function firstProblem(r) {
   if (!r.date) return ['日にちを選んでください', 'step-date'];
   if (!r.start) return ['時間を選んでください', 'step-time'];
-  if (!r.organization) return ['使う団体を選んでください', 'step-detail'];
+  if (!r.organization) {
+    // 団体を選んでいても、外郭団体の名前・その他の団体の名前が空のときは、その欄を示す
+    const where = !state.org ? 'org-choices' : !$('gaikaku-field').classList.contains('hidden') ? 'gaikaku-choices' : 'org-other';
+    return [where === 'org-choices' ? '使う団体を選んでください' : where === 'gaikaku-choices' ? '外郭団体の名前を選んでください' : '団体の名前を入力してください', where];
+  }
   if (!r.purpose) return ['何に使うかを入力してください', 'purpose'];
   if (!state.modifying) {
     if (!r.applicant.name) return ['お名前を入力してください', 'ap-name'];
@@ -1192,9 +1282,11 @@ function firstProblem(r) {
   return null;
 }
 function updateProgress() {
-  const visible = state.endIdx !== null;
-  $('submit-bar').classList.toggle('hidden', !visible || currentTab() !== 'reserve');
+  const visible = state.endIdx !== null && currentTab() === 'reserve';
+  $('submit-bar').classList.toggle('hidden', !visible);
   $('submit-msg').classList.add('hidden');
+  // 下の帯の高さは文字の大きさで変わるので、ページの下の余白を帯に合わせ、いちばん下の欄が帯に隠れないようにする
+  document.body.style.paddingBottom = visible ? `calc(${$('submit-bar').offsetHeight + 24}px + env(safe-area-inset-bottom))` : '';
 }
 // 毎週の予約は「毎週○曜日（全○回）」と日付の一覧を出す
 function dateRowValue(r) {
@@ -1214,16 +1306,34 @@ function reservationRows(r) {
 function openConfirm() {
   const r = collect();
   const problem = firstProblem(r);
+  clearMissing();
   if (problem) {
     $('submit-msg').textContent = problem[0];
     $('submit-msg').classList.remove('hidden');
     const el = $(problem[1]);
-    scrollToEl(el.closest('.field') || el);
+    scrollToEl(markMissing(el, problem[0]));
     if (el.tagName === 'INPUT') setTimeout(() => el.focus(), 400);
     return;
   }
   $('confirm-table').innerHTML = summaryRows([...modifyingRows(), ...reservationRows(r)]);
   $('confirm-overlay').classList.remove('hidden');
+}
+// 入力が足りない欄を赤い枠で囲み、欄のすぐ上に理由を出す（下の帯の赤い字だけでは気づきにくいため）
+function markMissing(el, message) {
+  const box = el.closest('.field') || el;
+  box.classList.add('missing');
+  const p = document.createElement('p');
+  p.className = 'field-err';
+  p.setAttribute('role', 'alert');
+  p.textContent = message;
+  box.prepend(p);
+  return box;
+}
+function clearMissing(box) {
+  (box ? [box] : document.querySelectorAll('#view-reserve .missing')).forEach(el => {
+    el.classList.remove('missing');
+    el.querySelectorAll(':scope > .field-err').forEach(p => p.remove());
+  });
 }
 // 変更中は、確認画面と完了画面の先頭に「変更前」の行を出す
 function modifyingRows() {
@@ -1261,16 +1371,19 @@ async function submitReservation() {
     // 予約が埋まった可能性があるため、空き状況を読み直す
     (r.dates || [r.date]).forEach(d => { delete state.busyByMonth[d.slice(0, 7)]; });
     await loadMonth(r.date.slice(0, 7)).catch(() => {});
-    resetTime();
+    // 選んだ時間がまだ空いていれば、選んだままにする（ほかの人の予約と重なったときだけ選び直してもらう）
+    const stillFree = state.startIdx !== null && state.slots.slice(state.startIdx, state.endIdx + 1).every(slot => slotStatus(r.date, slot) === 'free');
+    if (!stillFree) resetTime();
     renderCalendar();
     renderSlots();
-    scrollToEl($('step-time'));
+    if (!stillFree) scrollToEl($('step-time'));
   } finally {
     hideLoading();
   }
 }
 // 予約タブの入力をすべて空に戻し、新規予約の状態にする
 function resetReserveForm() {
+  clearMissing();
   state.modifying = null;
   state.date = null; resetTime(); resetRepeat(); state.org = null; state.gaikaku = null;
   state.editingApplicant = false; state.isProxy = false; $('proxy').checked = false; state.sameAsApplicant = true;
@@ -1581,15 +1694,18 @@ async function loadList() {
     }
     const note = res.isAdmin ? '<p class="guide" style="margin-top:16px">管理者のため、全員の予約を表示しています。</p>' : '';
     state.listItems = res.reservations;
-    body.innerHTML = note + res.reservations.map(r => {
+    body.innerHTML = note + res.reservations.map((r, i) => {
       const json = esc(JSON.stringify(r));
-      return `
-      <div class="res-card">
+      const info = `
         <div class="res-date">${esc(dispDate(r.date))}</div>
         <div class="res-time">${esc(dispTime(r.start))} 〜 ${esc(dispTime(r.end))}</div>
         <div class="res-meta">${esc(r.organization)}／${esc(r.purpose)}</div>
         ${r.seriesId ? `<div class="res-series">毎週${weekdayOf(r.date)}曜日の予約</div>` : ''}
-        ${res.isAdmin ? `<div class="res-meta">申し込み：${esc(r.applicantName)} 様</div>` : ''}
+        ${res.isAdmin ? `<div class="res-meta">申し込み：${esc(r.applicantName)} 様</div>` : ''}`;
+      // 管理者は、予約を押すと申込者・利用責任者の連絡先まで入った「予約の内容」が見られる
+      return `
+      <div class="res-card">
+        ${res.isAdmin ? `<button class="res-open" data-detail="${i}">${info}<span class="res-more">予約の内容を見る ›</span></button>` : info}
         ${r.checkReported ? '<div class="res-reported">✓ 退出チェック報告済み</div>' : ''}
         ${r.canReport ? `<button class="btn-check" data-check='${json}'>退出チェックを報告する</button>` : ''}
         ${r.canModify ? `<button class="btn-modify" data-modify='${json}'>この予約を変更する</button>` : ''}
@@ -1688,7 +1804,7 @@ function renderVcCalendar() {
     const past = date < state.rules.today;
     const full = !past && !out && vcFreeSlotCount(date) === 0;
     const kind = out ? 'out' : past ? 'vc-past' : full ? 'vc-full' : count ? 'vc-some' : 'vc-none';
-    const mark = out ? '' : full ? '満' : count ? `${count}件` : (past ? '' : '○');
+    const mark = out ? '' : full ? '×' : count ? `${count}件` : (past ? '' : '○');
     const cls = ['cal-day', 'vc', kind, dowClass(date, dow), state.vcDate === date ? 'selected' : ''].join(' ');
     const label = `${m}月${d}日 ${count ? `予約${count}件` : '予約なし'}`;
     html += `<button class="${cls}" data-vcdate="${date}" ${out ? 'disabled' : ''} aria-label="${label}"><span class="d">${d}</span><span class="m">${mark}</span></button>`;
@@ -1708,13 +1824,27 @@ function selectVcDate(date) {
  */
 function openVcDetail(r) {
   const none = '（記録なし）';
+  // 連絡先は管理者にだけ届く（responsiblePhone があれば管理者）。管理者には入力した内容を全部出す
+  const admin = 'responsiblePhone' in r;
+  const responsibleName = r.responsibleName || r.name;
+  const people = !admin ? [
+    ['申込者', r.applicantName || none],
+    ['利用責任者', responsibleName || none],
+  ] : [
+    ['申込者の氏名', r.applicantName || none],
+    ['申込者の区・班', r.applicantGroup || '（なし。外郭団体の予約など）'],
+    ['申込者の電話', r.applicantPhone || none],
+    ...(r.isProxy ? [['申し込み方法', '担当者が代わりに申し込み']] : []),
+    ['利用責任者の氏名', (responsibleName || none) + (r.responsibleSameAsApplicant ? '\n（申込者と同じ）' : '')],
+    ['利用責任者の電話', r.responsiblePhone || none],
+    ['利用責任者の住所', r.responsibleAddress || (r.responsibleSameAsApplicant ? '（申込者と同じ人のため、入力なし）' : none)],
+  ];
   $('vc-detail-table').innerHTML = summaryRows([
     ['日にち', dispDate(r.date), true],
     ['時間', `${dispTime(r.start)} 〜 ${dispTime(r.end)}`, true],
     ['団体', r.organization],
     ['利用目的', r.purpose || none],
-    ['申込者', r.applicantName || none],
-    ['利用責任者', r.responsibleName || none],
+    ...people,
   ]);
   $('vc-detail-report').classList.toggle('hidden', !r.id);
   $('vc-detail-report').onclick = () => { $('vc-detail-overlay').classList.add('hidden'); openReport(r.id); };
@@ -1728,7 +1858,7 @@ function renderVcDay() {
   let cursor = openingTime;
   list.forEach(r => {
     if (r.start > cursor) rows.push({ start: cursor, end: r.start, free: true });
-    rows.push({ start: r.start, end: r.end, free: false, date, organization: r.organization, purpose: r.purpose, applicantName: r.applicantName, responsibleName: r.responsibleName, id: r.id, checkReported: r.checkReported });
+    rows.push({ ...r, free: false, date });
     if (r.end > cursor) cursor = r.end;
   });
   if (cursor < closingTime) rows.push({ start: cursor, end: closingTime, free: true });
@@ -1959,6 +2089,11 @@ async function switchTab(tab) {
 // ===== イベント =====
 function bindEvents() {
   window.addEventListener('resize', fitCalendars);
+  // 赤い枠の欄を直し始めたら、枠と理由を消す
+  ['input', 'click'].forEach(type => $('view-reserve').addEventListener(type, e => {
+    const box = e.target.closest && e.target.closest('#view-reserve .missing');
+    if (box && !e.target.closest('.field-err')) { clearMissing(box); $('submit-msg').classList.add('hidden'); }
+  }, true));  // 選択肢のボタンは押すと描き直されるため、描き直す前（capture）に調べる
   $('tab-reserve').onclick = () => switchTab('reserve');
   $('tab-list').onclick = () => switchTab('list');
   $('tab-calendar').onclick = () => switchTab('calendar');
@@ -2041,8 +2176,11 @@ function bindEvents() {
   $('btn-reserve').onclick = submitReservation;
   $('btn-close').onclick = () => { if (liff.isInClient()) liff.closeWindow(); else startOver(); };
   $('btn-again').onclick = startOver;
+  $('btn-mylist').onclick = async () => { await startOver(); switchTab('list'); };
 
   $('list-body').onclick = e => {
+    const detail = e.target.closest('[data-detail]');
+    if (detail) openVcDetail(state.listItems[+detail.dataset.detail]);
     const cancel = e.target.closest('[data-cancel]');
     if (cancel) openCancel(JSON.parse(cancel.dataset.cancel));
     const modify = e.target.closest('[data-modify]');
@@ -2099,7 +2237,7 @@ async function main() {
   if (ENV === 'dev') {
     // 本番と見間違えないよう、開発環境では上部の帯の色と文言を変える
     const header = document.querySelector('.app-header');
-    header.textContent = '【開発】' + header.textContent;
+    header.prepend('【開発】');
     header.style.background = '#8A4B08';
   }
   showLoading();

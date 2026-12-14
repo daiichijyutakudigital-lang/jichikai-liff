@@ -61,6 +61,7 @@
   textarea { resize: vertical; line-height: 1.6; }
   label.check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
   label.check input { width: 20px; height: 20px; }
+  .req { display: inline-block; background: #C62828; color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1.5; padding: 0 6px; border-radius: 4px; margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
   .btn { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--theme); background: #fff; color: var(--theme); }
   .btn.primary { background: var(--theme); color: #fff; font-weight: 700; border: none; }
   .btn.add { border-style: dashed; background: var(--theme-soft); }
@@ -869,6 +870,7 @@ function renderRoster() {
 const MEM_IDLE_MS = 15 * 60 * 1000;
 const MEM_REASONS = ['死去', '転出（世帯ごと引っ越し）', '世帯から離れた（結婚・就職など）', '本人の希望で退会', '一時転出', 'その他'];
 const MEM_CLASS_COUNTS = { 1: 6, 2: 5, 3: 5, 4: 3, 5: 5, 6: 4, 7: 4 };
+const MEM_REQ = '<span class="req">必須</span>';
 const MEM_CONSENT = 'この会員登録届（兼 入会申込書）は、第一住宅自治会会則及び個人情報取扱法に従い、会費の請求・管理・その他文書の送付、自治会員名簿及び地図の作成、入学祝・敬老祝等の対象者の把握、災害時における要支援者の支援活動に利用し、適正に管理・保管します。なお、第一住宅自治会会則及び個人情報取扱法に規定する場合を除き、本人の同意を得ずに第三者への提供は行いません。';
 function memEmpty() {
   return { view: 'search', q: { ku: '', han: '', name: '', banchi: '', status: '在籍' }, results: null, hh: null, form: null, warnings: null,
@@ -983,7 +985,7 @@ function memHouseholdView() {
 // --- 直す ---
 function memPersonFields(path, { rel = true } = {}) {
   const p = getPath(state.mem, path) || {};
-  return `<div class="row"><label class="grow">漢字氏名<input type="text" value="${esc(p.name)}" data-bind="${path}.name" placeholder="名字のあとに空白"></label>
+  return `<div class="row"><label class="grow">漢字氏名${MEM_REQ}<input type="text" value="${esc(p.name)}" data-bind="${path}.name" placeholder="名字のあとに空白"></label>
       ${rel ? `<label style="width:9em">続柄<input type="text" value="${esc(p.rel)}" data-bind="${path}.rel" placeholder="例：妻"></label>` : ''}</div>
     <label>フリガナ<input type="text" value="${esc(p.kana)}" data-bind="${path}.kana"></label>
     <div class="row"><label class="grow">生年月日<input type="date" value="${esc(p.birth)}" data-bind="${path}.birth"></label>
@@ -1035,12 +1037,12 @@ function memAddView() {
     ${f.appNo ? `<p class="sub">LINE の申請（${esc(f.appNo)}）の内容を入れています。確かめてから登録してください。</p>` : '<p class="sub">会員登録届（紙・オンライン）と同じ項目です。</p>'}
     <div class="stack" style="max-width:720px">
     <div class="card stack"><h2>届出</h2>
-      <div class="row"><label class="grow">届出人（申請者のお名前）<input type="text" value="${esc(f.filer)}" data-bind="form.filer"></label><label style="width:11em">届出日<input type="date" value="${esc(f.filedOn)}" data-bind="form.filedOn"></label></div>
+      <div class="row"><label class="grow">届出人（申請者のお名前）${MEM_REQ}<input type="text" value="${esc(f.filer)}" data-bind="form.filer"></label><label style="width:11em">届出日<input type="date" value="${esc(f.filedOn)}" data-bind="form.filedOn"></label></div>
       <label>入会日（空なら届出日）<input type="date" value="${esc(f.joined)}" data-bind="form.joined"></label></div>
     ${hh ? `<div class="card stack"><h2>お住まい</h2>
-      <div class="row"><label class="grow">区<select data-bind="form.ku" data-action="m-form-ku"><option value=""></option>${Object.keys(MEM_CLASS_COUNTS).map(k => `<option value="${k}" ${f.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
-        <label class="grow">班<select data-bind="form.han"><option value=""></option>${hans.map(h => `<option value="${h}" ${f.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
-      <label>番地-号<input type="text" value="${esc(f.addr)}" data-bind="form.addr" placeholder="例：1411-12" inputmode="numeric"></label>
+      <div class="row"><label class="grow">区${MEM_REQ}<select data-bind="form.ku" data-action="m-form-ku"><option value=""></option>${Object.keys(MEM_CLASS_COUNTS).map(k => `<option value="${k}" ${f.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
+        <label class="grow">班${MEM_REQ}<select data-bind="form.han"><option value=""></option>${hans.map(h => `<option value="${h}" ${f.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
+      <label>番地-号${MEM_REQ}<input type="text" value="${esc(f.addr)}" data-bind="form.addr" placeholder="例：1411-12" inputmode="numeric"></label>
       <label>電話番号（世帯を代表する番号）<input type="text" value="${esc(f.phone)}" data-bind="form.phone" inputmode="tel"></label></div>
     <div class="card stack"><h2>世帯主</h2>${memPersonFields('form.head', { rel: false })}</div>
     <div class="card stack"><h2>自治会費の引落口座</h2>
@@ -1051,7 +1053,7 @@ function memAddView() {
       <button class="btn small plain" data-action="m-remove-person" data-i="${i}">消す</button></div>${memPersonFields(`form.members.${i}`)}</div>`).join('')}
     <button class="btn add" data-action="m-add-person">＋ ${hh ? '同居人' : '足す人'}を足す</button>
     ${hh ? `<div class="card"><label>その他連絡事項<textarea rows="2" data-bind="form.note">${esc(f.note)}</textarea></label></div>` : ''}
-    <div class="card stack"><h2>個人情報の扱い</h2><p class="hint" style="margin:0">${esc(MEM_CONSENT)}</p>
+    <div class="card stack"><h2>個人情報の扱い${MEM_REQ}</h2><p class="hint" style="margin:0">${esc(MEM_CONSENT)}</p>
       <label class="check"><input type="checkbox" ${f.consent ? 'checked' : ''} data-bind="form.consent"> 届け出た人が、この扱いに同意していることを確かめました</label></div>
     <div class="actions"><button class="btn plain" data-action="${hh && !f.appNo ? 'm-go' : 'm-back'}" data-v="search">やめる</button><button class="btn primary" data-action="m-save-add">登録する</button></div></div>`;
 }
@@ -1062,12 +1064,12 @@ function memLeaveView() {
   return `${memBack()}<h1 style="margin:8px 0">退会の手続き</h1><p class="sub">記録は消さずに残り、状態が「退会」（一時転出なら「一時転出」）になります。</p>
     <div class="card stack" style="max-width:640px">
       ${f.appNo ? `<div class="hint">LINE の申請（${esc(f.appNo)}）から開いています。</div>` : ''}
-      <div class="hint">退会にする人</div>
+      <div class="hint">退会にする人${MEM_REQ}</div>
       ${ms.map(x2 => `<label class="check"><input type="checkbox" ${f.ids.includes(x2.id) ? 'checked' : ''} data-action="m-pick" data-id="${x2.id}"> ${esc(x2.name)}（${esc(x2.rel)}）</label>`).join('')}
       <label>退会日<input type="date" value="${esc(f.left)}" data-bind="form.left"></label>
-      <label>退会事由<select data-bind="form.reason"><option value=""></option>${MEM_REASONS.map(r => `<option ${f.reason === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+      <label>退会事由${MEM_REQ}<select data-bind="form.reason"><option value=""></option>${MEM_REASONS.map(r => `<option ${f.reason === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
       <div class="hint">家を出た家族は「世帯から離れた」、建て替えなどで戻る人は「一時転出」を選びます。</div>
-      ${f.appNo ? `<label class="check"><input type="checkbox" ${f.phoneChecked ? 'checked' : ''} data-bind="form.phoneChecked"> 台帳の電話番号（${esc(state.mem.hh.household.phone || '登録なし')}）に電話して、本人の申請か確かめた</label>` : ''}
+      ${f.appNo ? `<label class="check"><input type="checkbox" ${f.phoneChecked ? 'checked' : ''} data-bind="form.phoneChecked"> 台帳の電話番号（${esc(state.mem.hh.household.phone || '登録なし')}）に電話して、本人の申請か確かめた${MEM_REQ}</label>` : ''}
       <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn danger" data-action="m-save-leave">退会にする</button></div></div>`;
 }
 function memHeadView() {
@@ -1087,13 +1089,13 @@ function memMoveView() {
   return `${memBack()}<h1 style="margin:8px 0">${esc(who.name)}さんを別の世帯へ移す</h1><p class="sub">会員IDと入会日は、そのまま引き継ぎます。</p>
     <div class="seg" style="max-width:640px;margin-bottom:12px"><button aria-pressed="${f.to === 'existing'}" data-action="m-move-to" data-v="existing">今ある世帯へ</button><button aria-pressed="${f.to === 'new'}" data-action="m-move-to" data-v="new">新しい世帯を作る</button></div>
     <div class="card stack" style="max-width:640px">
-    ${f.to === 'existing' ? `<label>移す先の番地<input type="text" value="${esc(f.banchi)}" data-bind="form.banchi" placeholder="例：1411-12" inputmode="numeric"></label>
+    ${f.to === 'existing' ? `<label>移す先の番地${MEM_REQ}<input type="text" value="${esc(f.banchi)}" data-bind="form.banchi" placeholder="例：1411-12" inputmode="numeric"></label>
       <button class="btn small" data-action="m-move-find">移す先を探す</button>
       ${(f.found || []).map(h => `<label class="check"><input type="radio" name="m-dest" ${f.toId === h.id ? 'checked' : ''} data-action="m-move-pick" data-id="${h.id}"> ${esc(h.addr)}（${esc(h.ku)}区${esc(h.han)}班）${esc(h.members.map(x2 => x2.name).join('、'))}</label>`).join('')}
       <label>移す先での続柄<input type="text" value="${esc(f.rel)}" data-bind="form.rel" placeholder="例：母"></label>`
-    : `<div class="row"><label class="grow">区<select data-bind="form.ku" data-action="m-form-ku"><option value=""></option>${Object.keys(MEM_CLASS_COUNTS).map(k => `<option value="${k}" ${f.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
-        <label class="grow">班<select data-bind="form.han"><option value=""></option>${hans.map(h => `<option value="${h}" ${f.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
-      <label>番地-号<input type="text" value="${esc(f.addr)}" data-bind="form.addr" inputmode="numeric"></label>
+    : `<div class="row"><label class="grow">区${MEM_REQ}<select data-bind="form.ku" data-action="m-form-ku"><option value=""></option>${Object.keys(MEM_CLASS_COUNTS).map(k => `<option value="${k}" ${f.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
+        <label class="grow">班${MEM_REQ}<select data-bind="form.han"><option value=""></option>${hans.map(h => `<option value="${h}" ${f.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
+      <label>番地-号${MEM_REQ}<input type="text" value="${esc(f.addr)}" data-bind="form.addr" inputmode="numeric"></label>
       <label>電話番号<input type="text" value="${esc(f.phone)}" data-bind="form.phone" inputmode="tel"></label>
       <div class="hint">${esc(who.name)}さんが新しい世帯の世帯主になります。</div>`}
       <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn primary" data-action="m-save-move">移す</button></div></div>`;
@@ -1102,17 +1104,17 @@ function memRelocateView() {
   const f = state.mem.form, hans = f.ku ? Array.from({ length: MEM_CLASS_COUNTS[f.ku] }, (_, i) => String(i + 1)) : [];
   return `${memBack()}<h1 style="margin:8px 0">団地の中で住み替え</h1><p class="sub">世帯IDと世帯員はそのままで、区・班・番地だけを直します。</p>
     <div class="card stack" style="max-width:640px">
-      <div class="row"><label class="grow">区<select data-bind="form.ku" data-action="m-form-ku">${Object.keys(MEM_CLASS_COUNTS).map(k => `<option value="${k}" ${f.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
-        <label class="grow">班<select data-bind="form.han"><option value=""></option>${hans.map(h => `<option value="${h}" ${f.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
-      <label>新しい番地-号<input type="text" value="${esc(f.addr)}" data-bind="form.addr" inputmode="numeric"></label>
+      <div class="row"><label class="grow">区${MEM_REQ}<select data-bind="form.ku" data-action="m-form-ku">${Object.keys(MEM_CLASS_COUNTS).map(k => `<option value="${k}" ${f.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
+        <label class="grow">班${MEM_REQ}<select data-bind="form.han"><option value=""></option>${hans.map(h => `<option value="${h}" ${f.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
+      <label>新しい番地-号${MEM_REQ}<input type="text" value="${esc(f.addr)}" data-bind="form.addr" inputmode="numeric"></label>
       <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn primary" data-action="m-save-relocate">保存</button></div></div>`;
 }
 function memDeleteView() {
   const f = state.mem.form, who = state.mem.hh.members.find(x2 => x2.id === f.id);
   return `${memBack()}<h1 style="margin:8px 0">誤登録として消す</h1><p class="sub">間違えて登録した行だけに使います。退会した人には「退会の手続き」を使ってください。</p>
     <div class="card stack" style="max-width:640px"><div>消す人：<b>${esc(who.name)}</b>（${esc(who.id)}）</div>
-      <label>消す理由（必須）<input type="text" value="${esc(f.reason)}" data-bind="form.reason" placeholder="例：同じ人を2回登録したため"></label>
-      <label class="check"><input type="checkbox" ${f.confirm ? 'checked' : ''} data-bind="form.confirm"> 消すと元に戻せないことを確かめました</label>
+      <label>消す理由${MEM_REQ}<input type="text" value="${esc(f.reason)}" data-bind="form.reason" placeholder="例：同じ人を2回登録したため"></label>
+      <label class="check"><input type="checkbox" ${f.confirm ? 'checked' : ''} data-bind="form.confirm"> 消すと元に戻せないことを確かめました${MEM_REQ}</label>
       <div class="actions"><button class="btn plain" data-action="m-back">やめる</button><button class="btn danger" data-action="m-save-del">消す</button></div></div>`;
 }
 
@@ -1149,7 +1151,7 @@ function memAppView() {
         : `<div class="hint">台帳に、この番地の世帯はありません。${x2.kind === '入会' ? '' : '番地が違うかもしれません。申請した人に確かめてください。'}</div>`}
       ${x2.kind === '入会' ? `<button class="btn primary" data-action="m-app-add">申請の内容で新しい世帯を登録する</button>` : ''}
       <h2 style="margin-top:8px">差し戻す</h2>
-      <label>理由（申請した人に LINE で知らせます）<input type="text" value="${esc(state.mem.rejectReason || '')}" data-bind="rejectReason" placeholder="例：番地が台帳と違うため、お電話します"></label>
+      <label>理由（申請した人に LINE で知らせます）${MEM_REQ}<input type="text" value="${esc(state.mem.rejectReason || '')}" data-bind="rejectReason" placeholder="例：番地が台帳と違うため、お電話します"></label>
       <button class="btn danger" data-action="m-app-reject">差し戻す</button></div></div>`;
 }
 

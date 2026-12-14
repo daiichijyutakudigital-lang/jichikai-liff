@@ -33,6 +33,9 @@
   .card { background: var(--card); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
   label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
   label .hint { font-weight: 400; }
+  .req { display: inline-block; background: #C62828; color: #fff; font-size: 0.78rem; font-weight: 700; line-height: 1.5; padding: 0 7px; border-radius: 4px; margin-left: 8px; vertical-align: 2px; }
+  .req-note { margin: 0; }
+  .req-note .req { margin: 0 4px 0 0; }
   .hint { color: var(--muted); font-size: 0.88rem; }
   input[type=text], input[type=date], input[type=tel], select, textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 52px; background: #fff; font-weight: 400; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -123,16 +126,18 @@ function viewKind() {
     </div>
     <p class="hint">届け出の内容は、自治会の名簿担当だけが見ます。この画面では、名簿の内容は表示しません。</p>`;
 }
+const REQ = '<span class="req">必須</span>';
+const lt = (label, req) => `<span>${label}${req ? REQ : ''}</span>`;
 function bindText(path, label, opts = {}) {
   const v = getPath(S.d, path);
-  return `<label>${label}${opts.hint ? `<span class="hint">${opts.hint}</span>` : ''}<input type="${opts.type || 'text'}" value="${esc(v)}" data-bind="${path}" ${opts.ph ? `placeholder="${esc(opts.ph)}"` : ''} ${opts.mode ? `inputmode="${opts.mode}"` : ''}></label>`;
+  return `<label>${lt(label, opts.req)}${opts.hint ? `<span class="hint">${opts.hint}</span>` : ''}<input type="${opts.type || 'text'}" value="${esc(v)}" data-bind="${path}" ${opts.ph ? `placeholder="${esc(opts.ph)}"` : ''} ${opts.mode ? `inputmode="${opts.mode}"` : ''}></label>`;
 }
-function bindSelect(path, label, options, { blank = true } = {}) {
+function bindSelect(path, label, options, { blank = true, req = false } = {}) {
   const v = getPath(S.d, path);
-  return `<label>${label}<select data-bind="${path}">${blank ? '<option value=""></option>' : ''}${options.map(o => { const [val, text] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}" ${v === val ? 'selected' : ''}>${esc(text)}</option>`; }).join('')}</select></label>`;
+  return `<label>${lt(label, req)}<select data-bind="${path}">${blank ? '<option value=""></option>' : ''}${options.map(o => { const [val, text] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}" ${v === val ? 'selected' : ''}>${esc(text)}</option>`; }).join('')}</select></label>`;
 }
 function personFields(path, { rel = true } = {}) {
-  return `${bindText(path + '.name', '氏名（漢字）', { ph: '例：佐藤 健' })}${bindText(path + '.kana', 'フリガナ', { ph: '例：サトウ ケン' })}
+  return `${bindText(path + '.name', '氏名（漢字）', { ph: '例：佐藤 健', req: path === 'head' })}${bindText(path + '.kana', 'フリガナ', { ph: '例：サトウ ケン' })}
     <div class="row">${bindText(path + '.birth', '生年月日', { type: 'date' })}${bindSelect(path + '.sex', '性別', ['男', '女'])}</div>
     ${rel ? bindText(path + '.rel', '世帯主との続柄', { ph: '例：妻、長男' }) : ''}
     ${bindSelect(path + '.support', '災害のときの支援', [['不要', '支援は不要'], ['必要', '支援が必要']])}`;
@@ -140,19 +145,19 @@ function personFields(path, { rel = true } = {}) {
 function addressFields() {
   const hans = S.d.ku ? Array.from({ length: CLASS_COUNTS[S.d.ku] }, (_, i) => String(i + 1)) : [];
   return `<div class="card"><h2>お住まい</h2>
-    <div class="row"><label>区<select data-bind="ku" data-rerender="1"><option value=""></option>${Object.keys(CLASS_COUNTS).map(k => `<option value="${k}" ${S.d.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
-      <label>班<select data-bind="han" ${S.d.ku ? '' : 'disabled'}><option value=""></option>${hans.map(h => `<option value="${h}" ${S.d.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
-    ${bindText('addr', '番地', { ph: '例：1411-12', mode: 'numeric', hint: '西初石4丁目の「番地-号」' })}</div>`;
+    <div class="row"><label>${lt('区', true)}<select data-bind="ku" data-rerender="1"><option value=""></option>${Object.keys(CLASS_COUNTS).map(k => `<option value="${k}" ${S.d.ku === k ? 'selected' : ''}>${k}区</option>`).join('')}</select></label>
+      <label>${lt('班', true)}<select data-bind="han" ${S.d.ku ? '' : 'disabled'}><option value=""></option>${hans.map(h => `<option value="${h}" ${S.d.han === h ? 'selected' : ''}>${h}班</option>`).join('')}</select></label></div>
+    ${bindText('addr', '番地', { ph: '例：1411-12', mode: 'numeric', hint: '西初石4丁目の「番地-号」', req: true })}</div>`;
 }
 function filerFields() {
   return `<div class="card"><h2>届け出る人</h2>
-    ${bindText('filer', 'お名前', { ph: '例：佐藤 健' })}
+    ${bindText('filer', 'お名前', { ph: '例：佐藤 健', req: true })}
     ${bindSelect('filerRel', 'その世帯との関係', ['本人', '同居の家族', '離れて住む家族', 'その他'], { blank: false })}
     ${bindText('contactPhone', '連絡のつく電話番号', { type: 'tel', ph: '例：090-0000-0000', hint: '確認のお電話をすることがあります' })}</div>`;
 }
 function namesFields() {
   if (S.d.scope !== 'part') return '';
-  return `${S.d.names.map((n, i) => `<div class="row"><label>${i + 1}人目のお名前<input type="text" value="${esc(n)}" data-bind="names.${i}"></label></div>`).join('')}
+  return `${S.d.names.map((n, i) => `<div class="row"><label>${lt(`${i + 1}人目のお名前`, i === 0)}<input type="text" value="${esc(n)}" data-bind="names.${i}"></label></div>`).join('')}
     <button class="btn add" data-action="add-name">＋ 人を足す</button>`;
 }
 function viewForm() {
@@ -178,16 +183,17 @@ function viewForm() {
         <div class="seg"><button aria-pressed="${d.scope === 'all'}" data-action="scope" data-v="all">世帯の全員</button><button aria-pressed="${d.scope === 'part'}" data-action="scope" data-v="part">家族の一部</button></div>
         ${namesFields()}
         ${bindText('left', k === '退会' ? '退会する日（亡くなった方は亡くなった日）' : '転出する日', { type: 'date' })}
-        ${k === '退会' ? bindSelect('reason', '理由', LEAVE_REASONS)
+        ${k === '退会' ? bindSelect('reason', '理由', LEAVE_REASONS, { req: true })
           : `${bindSelect('moveReason', '理由', ['改築', '転勤', 'その他'], { blank: false })}${bindText('moveReasonText', '理由（くわしく）', { ph: '例：建て替えのため' })}
              <div class="seg"><button aria-pressed="${d.returning === true}" data-action="returning" data-v="1">いずれ戻る予定</button><button aria-pressed="${d.returning === false}" data-action="returning" data-v="">戻らない</button></div>`}
         ${bindText('contactAfter', k === '退会' ? '退会したあとの連絡先（あれば）' : '移転先の連絡先（あれば）')}</div>`;
   }
   return `<button class="btn plain" data-action="back">← 種類を選び直す</button>
     <h1>${esc(k)}の届け出</h1>
+    <p class="req-note">${REQ} の欄は、必ず入れてください。</p>
     ${filerFields()}${body}
     <div class="card"><label>その他、伝えたいこと<textarea rows="3" data-bind="note">${esc(d.note)}</textarea></label></div>
-    <div class="card"><h2>個人情報の扱い</h2><p class="hint" style="margin:0">${esc(CONSENT)}</p>
+    <div class="card"><h2>個人情報の扱い${REQ}</h2><p class="hint" style="margin:0">${esc(CONSENT)}</p>
       <label class="check"><input type="checkbox" ${d.consent ? 'checked' : ''} data-bind="consent"> 同意します</label></div>
     <button class="btn primary" data-action="send">届け出る</button>`;
 }

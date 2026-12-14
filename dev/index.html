@@ -290,6 +290,8 @@
 
   /* 予約一覧 */
   .res-card { background: var(--card); border-radius: 14px; margin-top: 14px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+  .res-open { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .res-open .res-more { display: inline-block; margin-top: 8px; color: var(--theme); font-weight: 700; text-decoration: underline; }
   .res-date { font-size: 1.1765rem; font-weight: 700; }
   .res-time { font-size: 1.1765rem; font-weight: 700; color: var(--theme); }
   .res-meta { color: var(--muted); font-size: 1rem; margin-top: 4px; }
@@ -1692,15 +1694,18 @@ async function loadList() {
     }
     const note = res.isAdmin ? '<p class="guide" style="margin-top:16px">管理者のため、全員の予約を表示しています。</p>' : '';
     state.listItems = res.reservations;
-    body.innerHTML = note + res.reservations.map(r => {
+    body.innerHTML = note + res.reservations.map((r, i) => {
       const json = esc(JSON.stringify(r));
-      return `
-      <div class="res-card">
+      const info = `
         <div class="res-date">${esc(dispDate(r.date))}</div>
         <div class="res-time">${esc(dispTime(r.start))} 〜 ${esc(dispTime(r.end))}</div>
         <div class="res-meta">${esc(r.organization)}／${esc(r.purpose)}</div>
         ${r.seriesId ? `<div class="res-series">毎週${weekdayOf(r.date)}曜日の予約</div>` : ''}
-        ${res.isAdmin ? `<div class="res-meta">申し込み：${esc(r.applicantName)} 様</div>` : ''}
+        ${res.isAdmin ? `<div class="res-meta">申し込み：${esc(r.applicantName)} 様</div>` : ''}`;
+      // 管理者は、予約を押すと申込者・利用責任者の連絡先まで入った「予約の内容」が見られる
+      return `
+      <div class="res-card">
+        ${res.isAdmin ? `<button class="res-open" data-detail="${i}">${info}<span class="res-more">予約の内容を見る ›</span></button>` : info}
         ${r.checkReported ? '<div class="res-reported">✓ 退出チェック報告済み</div>' : ''}
         ${r.canReport ? `<button class="btn-check" data-check='${json}'>退出チェックを報告する</button>` : ''}
         ${r.canModify ? `<button class="btn-modify" data-modify='${json}'>この予約を変更する</button>` : ''}
@@ -1819,13 +1824,27 @@ function selectVcDate(date) {
  */
 function openVcDetail(r) {
   const none = '（記録なし）';
+  // 連絡先は管理者にだけ届く（responsiblePhone があれば管理者）。管理者には入力した内容を全部出す
+  const admin = 'responsiblePhone' in r;
+  const responsibleName = r.responsibleName || r.name;
+  const people = !admin ? [
+    ['申込者', r.applicantName || none],
+    ['利用責任者', responsibleName || none],
+  ] : [
+    ['申込者の氏名', r.applicantName || none],
+    ['申込者の区・班', r.applicantGroup || '（なし。外郭団体の予約など）'],
+    ['申込者の電話', r.applicantPhone || none],
+    ...(r.isProxy ? [['申し込み方法', '担当者が代わりに申し込み']] : []),
+    ['利用責任者の氏名', (responsibleName || none) + (r.responsibleSameAsApplicant ? '\n（申込者と同じ）' : '')],
+    ['利用責任者の電話', r.responsiblePhone || none],
+    ['利用責任者の住所', r.responsibleAddress || (r.responsibleSameAsApplicant ? '（申込者と同じ人のため、入力なし）' : none)],
+  ];
   $('vc-detail-table').innerHTML = summaryRows([
     ['日にち', dispDate(r.date), true],
     ['時間', `${dispTime(r.start)} 〜 ${dispTime(r.end)}`, true],
     ['団体', r.organization],
     ['利用目的', r.purpose || none],
-    ['申込者', r.applicantName || none],
-    ['利用責任者', r.responsibleName || none],
+    ...people,
   ]);
   $('vc-detail-report').classList.toggle('hidden', !r.id);
   $('vc-detail-report').onclick = () => { $('vc-detail-overlay').classList.add('hidden'); openReport(r.id); };
@@ -1839,7 +1858,7 @@ function renderVcDay() {
   let cursor = openingTime;
   list.forEach(r => {
     if (r.start > cursor) rows.push({ start: cursor, end: r.start, free: true });
-    rows.push({ start: r.start, end: r.end, free: false, date, organization: r.organization, purpose: r.purpose, applicantName: r.applicantName, responsibleName: r.responsibleName, id: r.id, checkReported: r.checkReported });
+    rows.push({ ...r, free: false, date });
     if (r.end > cursor) cursor = r.end;
   });
   if (cursor < closingTime) rows.push({ start: cursor, end: closingTime, free: true });
@@ -2160,6 +2179,8 @@ function bindEvents() {
   $('btn-mylist').onclick = async () => { await startOver(); switchTab('list'); };
 
   $('list-body').onclick = e => {
+    const detail = e.target.closest('[data-detail]');
+    if (detail) openVcDetail(state.listItems[+detail.dataset.detail]);
     const cancel = e.target.closest('[data-cancel]');
     if (cancel) openCancel(JSON.parse(cancel.dataset.cancel));
     const modify = e.target.closest('[data-modify]');

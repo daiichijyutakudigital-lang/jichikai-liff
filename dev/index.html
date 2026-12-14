@@ -488,7 +488,7 @@
 
       <label class="check-row hidden" id="proxy-row">
         <input type="checkbox" id="proxy">
-        <span>ほかの方の代わりに申し込む（管理者のみ）</span>
+        <span>ほかの方の代わりに申し込む（電話などで頼まれたとき。管理者のみ）</span>
       </label>
 
       <div id="applicant-saved" class="saved-card hidden" style="margin-top:8px">
@@ -508,6 +508,7 @@
           <div class="choices cols-4" id="district-choices"></div>
         </div>
         <p class="guide hidden" id="group-skip">外郭団体で使うときは、区・班の入力はいりません。</p>
+        <p class="guide hidden" id="proxy-guide">頼んできた方のお名前と電話番号を入れてください。区・班は、わかれば選んでください。</p>
         <div class="field hidden" id="class-field">
           <div class="label">班</div>
           <div class="choices cols-4" id="class-choices"></div>
@@ -1237,6 +1238,7 @@ function renderPerson() {
   const savedOk = saved && (saved.group || gaikaku);
   const showSaved = Boolean(m) || (savedOk && !state.editingApplicant && !state.isProxy);
   $('proxy-row').classList.toggle('hidden', !state.config.isAdmin || Boolean(m));
+  $('proxy-guide').classList.toggle('hidden', !state.isProxy || Boolean(m));
   $('applicant-saved').classList.toggle('hidden', !showSaved);
   $('applicant-form').classList.toggle('hidden', showSaved);
   $('applicant-edit').classList.toggle('hidden', Boolean(m));
@@ -1310,7 +1312,7 @@ function firstProblem(r) {
   if (!r.purpose) return ['何に使うかを入力してください', 'purpose'];
   if (!state.modifying) {
     if (!r.applicant.name) return ['お名前を入力してください', 'ap-name'];
-    if (!r.applicant.group && !isGaikakuOrg()) return ['区と班を選んでください', 'district-choices'];
+    if (!r.applicant.group && !isGaikakuOrg() && !state.isProxy) return ['区と班を選んでください', 'district-choices'];
     if (!/^\d{10,11}$/.test(r.applicant.phone.replace(/[-ー－\s]/g, ''))) return ['電話番号を確かめてください（10桁か11桁）', 'ap-phone'];
   }
   if (!r.sameAsApplicant) {
